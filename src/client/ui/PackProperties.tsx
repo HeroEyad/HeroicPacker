@@ -64,6 +64,8 @@ class PackProperties extends React.Component<Props, State> {
 	private readonly optimizePNGRef: React.RefObject<HTMLInputElement> = React.createRef();
 	private readonly characterFileRef: React.RefObject<HTMLSelectElement> = React.createRef();
 	private readonly characterFileRowRef: React.RefObject<HTMLTableRowElement> = React.createRef();
+	private readonly modLayoutRef: React.RefObject<HTMLInputElement> = React.createRef();
+	private readonly modLayoutRowRef: React.RefObject<HTMLTableRowElement> = React.createRef();
 
 	constructor(props: Props) {
 		super(props);
@@ -153,6 +155,7 @@ class PackProperties extends React.Component<Props, State> {
 		data.trimMode = data.trimMode ?? "trim";
 		data.optimizePNG = data.optimizePNG ?? true;
 		data.characterFile = CHARACTER_FILE_FORMATS.some(item => item.type === data.characterFile) ? data.characterFile : "none";
+		data.modLayout = data.modLayout ?? false;
 		data.alphaThreshold = data.alphaThreshold ?? 0;
 		data.detectIdentical = data.detectIdentical ?? true;
 		data.sortExportedRows = data.sortExportedRows ?? true;
@@ -215,6 +218,7 @@ class PackProperties extends React.Component<Props, State> {
 		data.packer = (this.packerRef.current).value;
 		data.optimizePNG = (this.optimizePNGRef.current).checked;
 		data.characterFile = (this.characterFileRef.current).value as PackOptions["characterFile"];
+		data.modLayout = (this.modLayoutRef.current).checked;
 		data.packerMethod = (this.packerMethodRef.current).value;
 		data.tightPack = (this.tightPackRef.current).checked;
 
@@ -251,6 +255,7 @@ class PackProperties extends React.Component<Props, State> {
 		(this.tightPackRef.current).checked = this.packOptions.tightPack;
 		(this.optimizePNGRef.current).checked = this.packOptions.optimizePNG;
 		(this.characterFileRef.current).value = this.packOptions.characterFile;
+		(this.modLayoutRef.current).checked = this.packOptions.modLayout;
 	}
 
 	getPackOptions = () => {
@@ -319,11 +324,18 @@ class PackProperties extends React.Component<Props, State> {
 
 	updateCharacterFileRow = () => {
 		let exporter = getExporterByType(this.exporterRef.current.value);
-		(this.characterFileRowRef.current).style.display = exporter.exporterName === "Sparrow" || exporter.animateAtlas ? "" : "none";
+		const shown = exporter.exporterName === "Sparrow" || exporter.animateAtlas;
+		(this.characterFileRowRef.current).style.display = shown ? "" : "none";
+		(this.modLayoutRowRef.current).style.display = shown && this.characterFileRef.current.value !== "none" ? "" : "none";
 	}
 
 	setCharacterFile = (format: PackOptions["characterFile"]) => {
 		(this.characterFileRef.current).value = format;
+		this.onCharacterFileChanged();
+	}
+
+	onCharacterFileChanged = () => {
+		this.updateCharacterFileRow();
 		this.onExporterPropChanged();
 	}
 
@@ -444,13 +456,18 @@ class PackProperties extends React.Component<Props, State> {
 							<tr ref={this.characterFileRowRef} title={I18.f("CHARACTER_FILE_TITLE")} style={{display: exporter.exporterName === "Sparrow" || exporter.animateAtlas ? '' : 'none'}}>
 								<td>{I18.f("CHARACTER_FILE")}</td>
 								<td>
-									<select ref={this.characterFileRef} className="border-color-gray" onChange={this.onExporterPropChanged} defaultValue={this.packOptions.characterFile}>
+									<select ref={this.characterFileRef} className="border-color-gray" onChange={this.onCharacterFileChanged} defaultValue={this.packOptions.characterFile}>
 										<option value="none">{I18.f("NONE")}</option>
 										{CHARACTER_FILE_FORMATS.map(item => {
 											return (<option key={"character-file-" + item.type} value={item.type}>{item.name}</option>)
 										})}
 									</select>
 								</td>
+								<td></td>
+							</tr>
+							<tr ref={this.modLayoutRowRef} title={I18.f("MOD_LAYOUT_TITLE")} style={{display: (exporter.exporterName === "Sparrow" || exporter.animateAtlas) && this.packOptions.characterFile !== "none" ? '' : 'none'}}>
+								<td>{I18.f("MOD_LAYOUT")}</td>
+								<td><input ref={this.modLayoutRef} className="border-color-gray" type="checkbox" defaultChecked={this.packOptions.modLayout} onChange={this.onExporterPropChanged} /></td>
 								<td></td>
 							</tr>
 							<tr>

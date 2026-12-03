@@ -12,6 +12,7 @@ import SheetSplitter from './SheetSplitter';
 import BulkOptimizer from './BulkOptimizer';
 import SheetCompare from './SheetCompare';
 import NoteSkinChecker from './NoteSkinChecker';
+import SpritemapMerger from './SpritemapMerger';
 import FlaImportDialog from './FlaImportDialog';
 import type { FlaImportRequest } from '../utils/FlaImport';
 
@@ -38,6 +39,7 @@ interface State {
 	bulkOptimizer: boolean;
 	sheetCompare: boolean;
 	noteSkinCheck: boolean;
+	spritemapMerge: boolean;
 	browserBlocker: boolean;
 	flaImport: FlaImportRequest | null;
 }
@@ -55,6 +57,7 @@ class MainLayout extends React.Component<Props, State> {
 			bulkOptimizer: false,
 			sheetCompare: false,
 			noteSkinCheck: false,
+			spritemapMerge: false,
 			browserBlocker: !OldBrowserBlocker.isSupported(),
 			flaImport: null
 		};
@@ -75,6 +78,8 @@ class MainLayout extends React.Component<Props, State> {
 		Observer.on(GLOBAL_EVENT.HIDE_SHEET_COMPARE, this.hideSheetCompare, this);
 		Observer.on(GLOBAL_EVENT.SHOW_NOTE_SKIN_CHECK, this.showNoteSkinCheck, this);
 		Observer.on(GLOBAL_EVENT.HIDE_NOTE_SKIN_CHECK, this.hideNoteSkinCheck, this);
+		Observer.on(GLOBAL_EVENT.SHOW_SPRITEMAP_MERGE, this.showSpritemapMerge, this);
+		Observer.on(GLOBAL_EVENT.HIDE_SPRITEMAP_MERGE, this.hideSpritemapMerge, this);
 	}
 
 	override componentWillUnmount = () => {
@@ -92,6 +97,8 @@ class MainLayout extends React.Component<Props, State> {
 		Observer.off(GLOBAL_EVENT.HIDE_SHEET_COMPARE, this.hideSheetCompare, this);
 		Observer.off(GLOBAL_EVENT.SHOW_NOTE_SKIN_CHECK, this.showNoteSkinCheck, this);
 		Observer.off(GLOBAL_EVENT.HIDE_NOTE_SKIN_CHECK, this.hideNoteSkinCheck, this);
+		Observer.off(GLOBAL_EVENT.SHOW_SPRITEMAP_MERGE, this.showSpritemapMerge, this);
+		Observer.off(GLOBAL_EVENT.HIDE_SPRITEMAP_MERGE, this.hideSpritemapMerge, this);
 	}
 
 	showMessage = (content: string, buttons?: ButtonData[]) => {
@@ -161,6 +168,14 @@ class MainLayout extends React.Component<Props, State> {
 		this.setState({noteSkinCheck: false});
 	}
 
+	showSpritemapMerge = () => {
+		this.setState({spritemapMerge: true});
+	}
+
+	hideSpritemapMerge = () => {
+		this.setState({spritemapMerge: false});
+	}
+
 	showMobileTab = (tab: MobileTab) => {
 		this.setState({mobileTab: tab});
 	}
@@ -180,6 +195,7 @@ class MainLayout extends React.Component<Props, State> {
 					{this.state.bulkOptimizer ? (<BulkOptimizer/>) : null}
 					{this.state.sheetCompare ? (<SheetCompare/>) : null}
 					{this.state.noteSkinCheck ? (<NoteSkinChecker/>) : null}
+					{this.state.spritemapMerge ? (<SpritemapMerger/>) : null}
 					{this.state.processing ? (<ProcessingOverlay/>) : null}
 					{this.state.flaImport ? (<FlaImportDialog request={this.state.flaImport} onClose={this.closeFlaImport}/>) : null}
 					{this.state.messageBox}

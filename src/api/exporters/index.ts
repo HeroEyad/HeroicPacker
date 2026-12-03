@@ -46,6 +46,7 @@ export type TemplateSettings = {
 type ExporterRect = Omit<SplitterRect, 'manualOffset'> & {
 	origName: string;
 	hasDuration: boolean;
+	fullFrame: boolean;
 
 	first: boolean;
 	last: boolean;
@@ -373,6 +374,7 @@ function prepareData(data: Rect[], options: RenderSettings): {
 			rotated: item.rotated,
 			duration: item.duration,
 			hasDuration: typeof item.duration === "number",
+			fullFrame: false,
 			trimmed,
 			first: false,
 			last: false
@@ -418,6 +420,8 @@ function offsetFrames(api:FunkinPackerApi, exporter: Exporter, rects:ExporterRec
 
 		rect.spriteSourceSize.x = frameX;
 		rect.spriteSourceSize.y = frameY;
+
+		rect.fullFrame = !rect.rotated && frameX === 0 && frameY === 0 && rect.sourceSize.w === rect.frame.w && rect.sourceSize.h === rect.frame.h;
 	}
 
 	return {rects, config};

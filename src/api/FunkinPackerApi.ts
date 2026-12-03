@@ -5,7 +5,7 @@ import PackProcessor from "./PackProcessor";
 import { ApiError, ErrorCodes } from "./Errors";
 import type { AnimationOffset } from "./utils/AnimateAtlas";
 import type { AtlasMeta } from "./utils/AtlasMeta";
-import type { CharacterAnimation, ImportedCharacter, StoredAnimations } from "./utils/Character";
+import type { CharacterAnimation, CharacterSettings, ImportedCharacter, StoredAnimations } from "./utils/Character";
 
 export type AnimationFile = Readonly<{
 	name: string;
@@ -23,6 +23,7 @@ export default class FunkinPackerApi {
 	private animation: AnimationFile | null = null;
 	private animationOffsets: Map<string, AnimationOffset> = new Map();
 	private characterAnimations: Map<string, Partial<CharacterAnimation>> = new Map();
+	private characterSettings: CharacterSettings = {};
 	private importedCharacter: ImportedCharacter | null = null;
 
 	constructor() {
@@ -46,6 +47,7 @@ export default class FunkinPackerApi {
 		this.atlasMeta = null;
 		this.setAnimation(null);
 		this.characterAnimations = new Map();
+		this.characterSettings = {};
 		this.importedCharacter = null;
 		this.onComplete = () => {};
 		this.onError = () => {};
@@ -100,6 +102,18 @@ export default class FunkinPackerApi {
 
 	public setCharacterAnimation(key:string, settings:Partial<CharacterAnimation>) {
 		this.characterAnimations.set(key, { ...this.characterAnimations.get(key), ...settings });
+	}
+
+	public getCharacterSettings = (): Readonly<CharacterSettings> => {
+		return this.characterSettings;
+	}
+
+	public setCharacterSettings(settings:CharacterSettings) {
+		const next: CharacterSettings = { ...this.characterSettings, ...settings };
+		for (const key of Object.keys(next) as (keyof CharacterSettings)[]) {
+			if (next[key] === undefined) delete next[key];
+		}
+		this.characterSettings = next;
 	}
 
 	public getImportedCharacter = () => {

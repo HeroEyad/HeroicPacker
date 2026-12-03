@@ -22,7 +22,8 @@ const {
 const TOOLS: ReadonlyArray<Readonly<{ label: string, title: string, event: string }>> = [
 	{ label: "BULK_OPTIMIZE", title: "BULK_OPTIMIZE_TITLE", event: GLOBAL_EVENT.SHOW_BULK_OPTIMIZER },
 	{ label: "COMPARE", title: "COMPARE_TITLE", event: GLOBAL_EVENT.SHOW_SHEET_COMPARE },
-	{ label: "NOTESKIN", title: "NOTESKIN_TITLE", event: GLOBAL_EVENT.SHOW_NOTE_SKIN_CHECK }
+	{ label: "NOTESKIN", title: "NOTESKIN_TITLE", event: GLOBAL_EVENT.SHOW_NOTE_SKIN_CHECK },
+	{ label: "MERGE_SPRITEMAPS", title: "MERGE_SPRITEMAPS_TITLE", event: GLOBAL_EVENT.SHOW_SPRITEMAP_MERGE }
 ];
 
 interface State {
@@ -75,13 +76,19 @@ class MainHeader extends React.Component<{}, State> {
 						<img src="static/images/logoBig.png" alt="Logo" style={{ height: 50, width: "auto", flexShrink: 0 }} />
 						{appDisplayName} {appVersion}
 					</div>
-
-					<div className='main-header-github'>
-						<a href="https://twitter.com/HeroEyad_" target="_blank">
-							<img src="static/images/twitter-256.png" height="25" alt="Github" />
+					
+					<div className="main-header-discord">
+						<a href="https://discord.com/invite/skUX2gYgQp" target="_blank">
+							<img src="static/images/discord.png" height="25" alt="Discord" />
 						</a>
 					</div>
-					<div className='main-header-ko-fi'>
+
+					<div className='main-header-github' style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+						<a href="https://twitter.com/HeroEyad_" target="_blank">
+							<img src="static/images/twitter-256.png" height="25" alt="Twitter" />
+						</a>
+					</div>
+					<div className='main-header-ko-fi' style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
 						<a href="https://ko-fi.com/SaharianHero" target="_blank">
 							<img src="static/images/ko-fi.png" height="25" alt="Ko-Fi" />
 						</a>

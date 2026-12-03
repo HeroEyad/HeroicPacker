@@ -1,4 +1,7 @@
 import type { Language } from './languages';
+import * as english from './languages/en.json';
+
+const FALLBACK: Readonly<Record<string, string>> = english;
 
 interface I18Config {
 	currentLanguage: Language;
@@ -63,7 +66,7 @@ class I18 {
 	private static getStringOrNull(key: string, args: string[] | null): string | null {
 		if (!args) return null;
 
-		let value = this.config.strings[key];
+		let value = this.config.strings[key] || FALLBACK[key];
 		if (!value) return null;
 
 		args = [value].concat(args);

@@ -7,7 +7,7 @@ Created with {{appInfo.displayName}} v{{appInfo.version}} {{{appInfo.url}}}
 	{{#rotated}}
 	<SubTexture name="{{{name}}}" x="{{frame.x}}" y="{{frame.y}}" width="{{frame.h}}" height="{{frame.w}}" rotated="true" frameX="{{spriteSourceSize.x | negate}}" frameY="{{spriteSourceSize.y | negate}}" frameWidth="{{sourceSize.w}}" frameHeight="{{sourceSize.h}}"/>
 	{{/rotated}}{{^rotated}}
-	<SubTexture name="{{{name}}}" x="{{frame.x}}" y="{{frame.y}}" width="{{frame.w}}" height="{{frame.h}}" frameX="{{spriteSourceSize.x | negate}}" frameY="{{spriteSourceSize.y | negate}}" frameWidth="{{sourceSize.w}}" frameHeight="{{sourceSize.h}}"/>
+	<SubTexture name="{{{name}}}" x="{{frame.x}}" y="{{frame.y}}" width="{{frame.w}}" height="{{frame.h}}"{{^fullFrame}} frameX="{{spriteSourceSize.x | negate}}" frameY="{{spriteSourceSize.y | negate}}" frameWidth="{{sourceSize.w}}" frameHeight="{{sourceSize.h}}"{{/fullFrame}}/>
 	{{/rotated}}
 	{{/rects}}
 </TextureAtlas>

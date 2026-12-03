@@ -1,7 +1,18 @@
 import type { AnimationOffset } from "./AnimateAtlas";
 import { clashingGroups, safePrefix } from "./PrefixClash";
+import { alignReference } from "./AutoAlign";
 
 export type CharacterFileFormat = "psych" | "codename" | "nmv" | "vslice";
+
+export type CharacterSettings = {
+	icon?: string;
+	color?: string;
+	camera?: AnimationOffset;
+	flipX?: boolean;
+	player?: boolean;
+	pixel?: boolean;
+	singDuration?: number;
+};
 
 export const CHARACTER_FILE_FORMATS: ReadonlyArray<Readonly<{ type: CharacterFileFormat, name: string }>> = [
 	{ type: "psych", name: "Psych Engine" },
@@ -69,9 +80,16 @@ export type CharacterExport = Readonly<{
 	frames: CharacterFrame[];
 	stored: StoredAnimations;
 	scale: number;
+	settings?: CharacterSettings;
 	imported?: ImportedCharacter | null;
 	atlas?: boolean;
 	groups?: AnimationGroup[];
+}>;
+
+export type CharacterFile = Readonly<{
+	name: string;
+	content: string;
+	imageFolder: string;
 }>;
 
 type ExportAnimation = ResolvedAnimation & { engine: string };
@@ -85,6 +103,10 @@ const XML_ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: 
 const DEFAULT_FPS = 24;
 const MAX_FPS = 60;
 const NMV_HEALTHBAR_COLOUR = 0xff808080 | 0;
+const DEFAULT_ICON = "face";
+export const DEFAULT_HEALTH_COLOR = "#a1a1a1";
+const HEX_COLOR = /^(?:#|0x)?(?:[0-9a-f]{2})?([0-9a-f]{6})$/i;
+const SING_SIDE = /^sing(LEFT|RIGHT)/;
 const DIRECTIONS = ["left", "down", "up", "right"] as const;
 const ANIMATION_ORDER = [
 	"idle", "danceLeft", "danceRight",
@@ -316,6 +338,151 @@ export function importedSettings(character: ImportedCharacter, groups: readonly 
 	return { settings, missing } as const;
 }
 
+export function defaultSingDuration(format: CharacterFileFormat | "none") {
+	return format === "vslice" ? 8 : 4;
+}
+
+export function hasPlayerFlag(format: CharacterFileFormat | "none") {
+	return format !== "vslice";
+}
+
+export function hasHealthColor(format: CharacterFileFormat | "none") {
+	return format !== "vslice";
+}
+
+export function isFlipped(settings: CharacterSettings, format: CharacterFileFormat | "none") {
+	const flipX = settings.flipX ?? false;
+	return hasPlayerFlag(format) ? flipX !== (settings.player ?? false) : flipX;
+}
+
+export function normalizeColor(value: unknown) {
+	if (typeof value !== "string") return undefined;
+
+	const match = HEX_COLOR.exec(value.trim());
+	return match ? "#" + match[1].toLowerCase() : undefined;
+}
+
+function colorChannels(color: string | undefined): [number, number, number] | undefined {
+	const hex = normalizeColor(color);
+	if (!hex) return undefined;
+
+	const value = parseInt(hex.substring(1), 16);
+	return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+function channelsColor(value: unknown) {
+	if (!Array.isArray(value) || value.length < 3) return undefined;
+
+	const channels = value.slice(0, 3).map(readNumber);
+	if (channels.some(channel => channel === undefined)) return undefined;
+
+	return "#" + channels.map(channel => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, "0")).join("");
+}
+
+function intColor(value: unknown) {
+	const number = readNumber(value);
+	return number === undefined ? undefined : "#" + ((number >>> 0) & 0xffffff).toString(16).padStart(6, "0");
+}
+
+function colorInt(color: string | undefined) {
+	const hex = normalizeColor(color);
+	return hex ? (0xff000000 | parseInt(hex.substring(1), 16)) | 0 : undefined;
+}
+
+function pair(offset: AnimationOffset | undefined) {
+	return offset ? [offset.x, offset.y] : undefined;
+}
+
+function defined<T extends object>(values: T): Partial<T> {
+	const result: Partial<T> = {};
+	for (const key of Object.keys(values) as (keyof T)[]) {
+		if (values[key] !== undefined) result[key] = values[key];
+	}
+	return result;
+}
+
+function jsonSettings(fields: Record<string, unknown>, format: CharacterFileFormat): CharacterSettings {
+	if (format === "vslice") {
+		const icon = fields.healthIcon && typeof fields.healthIcon === "object" ? (fields.healthIcon as Record<string, unknown>).id : undefined;
+
+		return defined({
+			icon: typeof icon === "string" && icon ? icon : undefined,
+			camera: readPair(fields.cameraOffsets),
+			flipX: readBoolean(fields.flipX),
+			pixel: readBoolean(fields.isPixel),
+			singDuration: readNumber(fields.singTime)
+		});
+	}
+
+	return defined({
+		icon: typeof fields.healthicon === "string" && fields.healthicon ? fields.healthicon : undefined,
+		color: format === "nmv" && fields.healthbar_colour !== undefined ? intColor(fields.healthbar_colour) : channelsColor(fields.healthbar_colors),
+		camera: readPair(fields.camera_position),
+		flipX: readBoolean(fields.flip_x),
+		player: readBoolean(fields._editor_isPlayer),
+		pixel: readBoolean(fields.no_antialiasing),
+		singDuration: readNumber(fields.sing_duration)
+	});
+}
+
+function codenameSettings(text: string): CharacterSettings {
+	const tag = CHARACTER_TAG.exec(text);
+	if (!tag) return {};
+
+	const attributes = xmlAttributes(tag[0]);
+	const antialiasing = readBoolean(attributes.get("antialiasing"));
+	const camx = readNumber(attributes.get("camx"));
+	const camy = readNumber(attributes.get("camy"));
+
+	return defined({
+		icon: attributes.get("icon") || undefined,
+		color: normalizeColor(attributes.get("color")),
+		camera: camx === undefined && camy === undefined ? undefined : { x: camx ?? 0, y: camy ?? 0 },
+		flipX: readBoolean(attributes.get("flipX")),
+		player: readBoolean(attributes.get("isPlayer")),
+		pixel: antialiasing === undefined ? undefined : !antialiasing,
+		singDuration: readNumber(attributes.get("holdTime"))
+	});
+}
+
+export function importedCharacterSettings(character: ImportedCharacter): CharacterSettings {
+	if (character.format === "codename") return codenameSettings(character.text);
+
+	try {
+		const data = JSON.parse(character.text) as unknown;
+		return data && typeof data === "object" ? jsonSettings(data as Record<string, unknown>, character.format) : {};
+	}
+	catch (e) {
+		return {};
+	}
+}
+
+export function swapSide(anim: string) {
+	return anim.replace(SING_SIDE, (_, side: string) => "sing" + (side === "LEFT" ? "RIGHT" : "LEFT"));
+}
+
+export function mirroredAnimations(animations: readonly ResolvedAnimation[], widths: ReadonlyMap<string, number>) {
+	const result = new Map<string, Partial<CharacterAnimation>>();
+	const reference = alignReference(animations);
+	if (!reference) return result;
+
+	const referenceWidth = widths.get(reference.key) ?? 0;
+
+	for (const animation of animations) {
+		const width = widths.get(animation.key) ?? referenceWidth;
+
+		result.set(animation.key, {
+			anim: swapSide(animation.anim),
+			offset: {
+				x: (width - referenceWidth) - (animation.offset.x - reference.offset.x) + reference.offset.x,
+				y: animation.offset.y
+			}
+		});
+	}
+
+	return result;
+}
+
 function enginePrefix(animation: ResolvedAnimation, all: readonly ResolvedAnimation[]) {
 	if (!clashingGroups(animation, all).length) return animation.prefix;
 	return safePrefix(animation, all) ?? animation.prefix;
@@ -347,7 +514,7 @@ export function atlasLabels(groups: readonly AnimationGroup[]) {
 	return labels;
 }
 
-function animationRank(anim: string) {
+export function animationRank(anim: string) {
 	const index = ANIMATION_ORDER.indexOf(anim);
 	return index < 0 ? ANIMATION_ORDER.length : index;
 }
@@ -414,40 +581,69 @@ function vsliceAsset(options: CharacterExport, previous?: unknown) {
 	return imageFolder(previous, "characters/") + (options.images[0] ?? options.name);
 }
 
+function jsonSettingFields(format: CharacterFileFormat, settings: CharacterSettings, previous: Record<string, unknown>): Record<string, unknown> {
+	if (format === "vslice") {
+		const icon = previous.healthIcon && typeof previous.healthIcon === "object" ? previous.healthIcon as Record<string, unknown> : null;
+
+		return defined({
+			healthIcon: settings.icon ? { ...icon, id: settings.icon } : undefined,
+			cameraOffsets: pair(settings.camera),
+			flipX: settings.flipX,
+			isPixel: settings.pixel,
+			singTime: settings.singDuration
+		});
+	}
+
+	return defined({
+		healthicon: settings.icon || undefined,
+		healthbar_colors: format === "psych" ? colorChannels(settings.color) : undefined,
+		healthbar_colour: format === "nmv" ? colorInt(settings.color) : undefined,
+		camera_position: pair(settings.camera),
+		flip_x: settings.flipX,
+		no_antialiasing: settings.pixel,
+		sing_duration: settings.singDuration,
+		_editor_isPlayer: settings.player
+	});
+}
+
 function psychCharacter(options: CharacterExport, animations: readonly ExportAnimation[]) {
+	const settings = options.settings ?? {};
+
 	return JSON.stringify({
 		animations: psychAnimations(options, animations),
 		vocals_file: "",
-		no_antialiasing: false,
+		no_antialiasing: settings.pixel ?? false,
 		image: characterImage(options),
 		position: [0, 0],
-		healthicon: "face",
-		flip_x: false,
-		healthbar_colors: [161, 161, 161],
-		camera_position: [0, 0],
-		sing_duration: 4,
+		healthicon: settings.icon || DEFAULT_ICON,
+		flip_x: settings.flipX ?? false,
+		healthbar_colors: colorChannels(settings.color) ?? [161, 161, 161],
+		camera_position: pair(settings.camera) ?? [0, 0],
+		sing_duration: settings.singDuration ?? defaultSingDuration("psych"),
 		scale: 1,
-		_editor_isPlayer: false
+		_editor_isPlayer: settings.player ?? false
 	}, null, "\t");
 }
 
 function nmvCharacter(options: CharacterExport, animations: readonly ExportAnimation[]) {
+	const settings = options.settings ?? {};
+
 	return JSON.stringify({
 		animations: jsonAnimations(options, animations),
 		image: characterImage(options),
 		scale: 1,
-		sing_duration: 4,
-		healthicon: "face",
+		sing_duration: settings.singDuration ?? defaultSingDuration("nmv"),
+		healthicon: settings.icon || DEFAULT_ICON,
 		position: [0, 0],
-		camera_position: [0, 0],
-		flip_x: false,
+		camera_position: pair(settings.camera) ?? [0, 0],
+		flip_x: settings.flipX ?? false,
 		vslice_sustains: false,
 		ghosts_enabled: false,
-		no_antialiasing: false,
-		healthbar_colour: NMV_HEALTHBAR_COLOUR,
+		no_antialiasing: settings.pixel ?? false,
+		healthbar_colour: colorInt(settings.color) ?? NMV_HEALTHBAR_COLOUR,
 		scalableOffsets: false,
 		dance_every: 2,
-		_editor_isPlayer: false,
+		_editor_isPlayer: settings.player ?? false,
 		gameover_character: null as string | null,
 		gameover_intial_sound: null as string | null,
 		gameover_loop_sound: null as string | null,
@@ -456,6 +652,7 @@ function nmvCharacter(options: CharacterExport, animations: readonly ExportAnima
 }
 
 function vsliceCharacter(options: CharacterExport, animations: readonly ExportAnimation[]) {
+	const settings = options.settings ?? {};
 	const names = animations.map(animation => animation.anim);
 	const starting = names.includes("idle") ? "idle" : names.includes("danceRight") ? "danceRight" : names[0] ?? "idle";
 
@@ -466,17 +663,17 @@ function vsliceCharacter(options: CharacterExport, animations: readonly ExportAn
 		assetPath: vsliceAsset(options),
 		scale: 1,
 		offsets: [0, 0],
-		cameraOffsets: [0, 0],
-		isPixel: false,
+		cameraOffsets: pair(settings.camera) ?? [0, 0],
+		isPixel: settings.pixel ?? false,
 		danceEvery: 1,
-		singTime: 8,
+		singTime: settings.singDuration ?? defaultSingDuration("vslice"),
 		startingAnimation: starting,
-		flipX: false,
+		flipX: settings.flipX ?? false,
 		healthIcon: {
-			id: options.name,
+			id: settings.icon || options.name,
 			scale: 1,
 			flipX: false,
-			isPixel: false,
+			isPixel: settings.pixel ?? false,
 			offsets: [0, 0]
 		},
 		animations: jsonAnimations(options, animations)
@@ -489,12 +686,27 @@ function codenameAnimation(animation: ExportAnimation, scale: number) {
 	return `<anim name="${escapeXml(animation.anim)}" anim="${escapeXml(animation.engine)}" fps="${animation.fps}" loop="${animation.loop}" x="${x}" y="${y}"/>`;
 }
 
+function codenameSettingAttributes(settings: CharacterSettings): ReadonlyArray<readonly [string, string]> {
+	const attributes: [string, string][] = [];
+
+	if (settings.camera) attributes.push(["camx", String(settings.camera.x)], ["camy", String(settings.camera.y)]);
+	if (settings.singDuration !== undefined) attributes.push(["holdTime", String(settings.singDuration)]);
+	if (settings.flipX !== undefined) attributes.push(["flipX", String(settings.flipX)]);
+	if (settings.icon) attributes.push(["icon", settings.icon]);
+	if (normalizeColor(settings.color)) attributes.push(["color", normalizeColor(settings.color).toUpperCase()]);
+	if (settings.pixel !== undefined) attributes.push(["antialiasing", String(!settings.pixel)]);
+	if (settings.player !== undefined) attributes.push(["isPlayer", String(settings.player)]);
+
+	return attributes;
+}
+
 function codenameCharacter(options: CharacterExport, animations: readonly ExportAnimation[]) {
 	const scale = options.scale || 1;
+	const tag = `<character x="0" y="0" camx="0" camy="0" holdTime="4" flipX="false" sprite="${escapeXml(options.images[0] ?? options.name)}">`;
 
 	return [
 		"<!DOCTYPE codename-engine-character>",
-		`<character x="0" y="0" camx="0" camy="0" holdTime="4" flipX="false" sprite="${escapeXml(options.images[0] ?? options.name)}">`,
+		codenameSettingAttributes(options.settings ?? {}).reduce((result, [name, value]) => setAttribute(result, name, value), tag),
 		...animations.map(animation => "\t" + codenameAnimation(animation, scale)),
 		"</character>"
 	].join("\n");
@@ -529,12 +741,27 @@ function mergeJsonCharacter(options: CharacterExport, animations: readonly Expor
 		if (!primary.has(animation.key)) list.push(entries.get(animation.key));
 	}
 
+	const settings = jsonSettingFields(options.format, options.settings ?? {}, data);
+
 	if (options.format === "vslice") {
 		const renderType = options.atlas ? "animateatlas" : data.renderType === "animateatlas" ? "sparrow" : data.renderType ?? "sparrow";
-		return JSON.stringify({ ...data, renderType, animations: list, [keys.image]: vsliceAsset(options, data[keys.image]) }, null, "\t");
+		return JSON.stringify({ ...data, ...settings, renderType, animations: list, [keys.image]: vsliceAsset(options, data[keys.image]) }, null, "\t");
 	}
 
-	return JSON.stringify({ ...data, animations: list, [keys.image]: characterImage(options, data[keys.image]) }, null, "\t");
+	return JSON.stringify({ ...data, ...settings, animations: list, [keys.image]: characterImage(options, data[keys.image]) }, null, "\t");
+}
+
+function importedImage(imported: ImportedCharacter | null) {
+	if (!imported) return undefined;
+	if (imported.format === "codename") return xmlAttributes(CHARACTER_TAG.exec(imported.text)?.[0] ?? "").get("sprite");
+
+	try {
+		const data = JSON.parse(imported.text) as Record<string, unknown>;
+		return data[imported.format === "vslice" ? VSLICE_FIELDS.image : PSYCH_FIELDS.image];
+	}
+	catch (e) {
+		return undefined;
+	}
 }
 
 function mergeCodenameCharacter(options: CharacterExport, animations: readonly ExportAnimation[], imported: ImportedCharacter) {
@@ -562,7 +789,10 @@ function mergeCodenameCharacter(options: CharacterExport, animations: readonly E
 		return values.reduce((result, [name, value]) => setAttribute(result, name, value), tag);
 	});
 
-	text = text.replace(CHARACTER_TAG, tag => setAttribute(tag, "sprite", imageFolder(xmlAttributes(tag).get("sprite"), "") + (options.images[0] ?? options.name)));
+	text = text.replace(CHARACTER_TAG, tag => {
+		const sprite = setAttribute(tag, "sprite", imageFolder(xmlAttributes(tag).get("sprite"), "") + (options.images[0] ?? options.name));
+		return codenameSettingAttributes(options.settings ?? {}).reduce((result, [name, value]) => setAttribute(result, name, value), sprite);
+	});
 
 	const added = animations.filter(animation => !primary.has(animation.key)).map(animation => "\t" + codenameAnimation(animation, scale));
 	if (added.length) {
@@ -575,7 +805,7 @@ function mergeCodenameCharacter(options: CharacterExport, animations: readonly E
 	return text;
 }
 
-export function buildCharacterFile(options: CharacterExport) {
+export function buildCharacterFile(options: CharacterExport): CharacterFile {
 	const groups = options.groups ?? groupFrames(options.frames);
 	const labels = options.groups ? new Map(groups.map(group => [group.key, group.prefix])) : options.atlas ? atlasLabels(groups) : null;
 	const resolved = resolveAnimations(groups, options.stored);
@@ -583,18 +813,27 @@ export function buildCharacterFile(options: CharacterExport) {
 		.map(animation => ({ ...animation, engine: labels?.get(animation.key) ?? enginePrefix(animation, resolved) }))
 		.sort((a, b) => animationRank(a.anim) - animationRank(b.anim) || (a.anim === b.anim ? 0 : a.anim > b.anim ? 1 : -1));
 	const imported = options.imported && options.imported.format === options.format ? options.imported : null;
+	const previousImage = importedImage(imported);
 
 	if (options.format === "codename") {
-		return { name: "data/characters/" + options.name + ".xml", content: imported ? mergeCodenameCharacter(options, animations, imported) : codenameCharacter(options, animations) };
+		return {
+			name: "data/characters/" + options.name + ".xml",
+			content: imported ? mergeCodenameCharacter(options, animations, imported) : codenameCharacter(options, animations),
+			imageFolder: "characters/" + imageFolder(previousImage, "")
+		};
 	}
 
-	if (options.format === "nmv") {
-		return { name: "data/characters/" + options.name + ".json", content: imported ? mergeJsonCharacter(options, animations, imported) : nmvCharacter(options, animations) };
+	if (options.format === "nmv" || options.format === "vslice") {
+		return {
+			name: "data/characters/" + options.name + ".json",
+			content: imported ? mergeJsonCharacter(options, animations, imported) : options.format === "nmv" ? nmvCharacter(options, animations) : vsliceCharacter(options, animations),
+			imageFolder: imageFolder(previousImage, "characters/")
+		};
 	}
 
-	if (options.format === "vslice") {
-		return { name: "data/characters/" + options.name + ".json", content: imported ? mergeJsonCharacter(options, animations, imported) : vsliceCharacter(options, animations) };
-	}
-
-	return { name: "characters/" + options.name + ".json", content: imported ? mergeJsonCharacter(options, animations, imported) : psychCharacter(options, animations) };
+	return {
+		name: "characters/" + options.name + ".json",
+		content: imported ? mergeJsonCharacter(options, animations, imported) : psychCharacter(options, animations),
+		imageFolder: imageFolder(previousImage, "characters/")
+	};
 }

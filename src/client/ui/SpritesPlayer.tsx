@@ -11,13 +11,17 @@ import ImagesList from './ImagesList';
 import { getAnimationOffsetAt, parseAnimationJson, WHOLE_ANIMATION, type AnimationLabel, type AnimationOffset } from 'api/utils/AnimateAtlas';
 import { AnimateTimeline, concatMatrix, type AtlasDraw, type AtlasMatrix } from 'api/utils/AnimateTimeline';
 import type { AnimationFile } from 'api/FunkinPackerApi';
-import { animationKey, animationLabel, groupFrames, guessAnimationName, importedSettings, labelGroups, parseCharacterFile, resolveAnimations, type ImportedCharacter, type ResolvedAnimation } from 'api/utils/Character';
+import { animationKey, animationLabel, animationRank, defaultSingDuration, groupFrames, guessAnimationName, importedCharacterSettings, importedSettings, isFlipped, labelGroups, mirroredAnimations, parseCharacterFile, resolveAnimations, type CharacterFileFormat, type CharacterSettings, type ImportedCharacter, type ResolvedAnimation } from 'api/utils/Character';
 import PackProperties from './PackProperties';
 import type { ButtonData } from './MessageBox';
 import { holdFrame, moveFrame, removeFrame } from 'api/utils/FrameTiming';
 import { flattenAtlas } from '../utils/AtlasFlattener';
 import { alignOffsets, alignReference, findFeet } from 'api/utils/AutoAlign';
 import { blendModeCss } from '../utils/BlendModes';
+import { BeatPlayer, type BeatAnimation, type BeatOptions } from 'api/utils/BeatPlayer';
+import { saveGif, saveVideo, videoType, type ExportBounds, type ExportFrame } from '../utils/AnimationExport';
+import CharacterSettingsRows from './CharacterSettingsRows';
+import type { PackOptions } from 'api/types';
 
 interface Props {
 	readonly start: boolean;
@@ -43,7 +47,30 @@ interface State {
 	frameLabel: string;
 	frameOffsetX: string;
 	frameOffsetY: string;
+	format: CharacterFileFormat | "none";
+	settings: Readonly<CharacterSettings>;
+	settingsVersion: number;
+	beat: boolean;
+	bpm: string;
+	miss: boolean;
+	saveScope: SaveScope;
+	saveBackground: string;
+	saveTransparent: boolean;
 }
+
+type SaveScope = "current" | "all";
+
+type BeatEntry = Readonly<{
+	key: string;
+	textures: Texture[];
+}>;
+
+type PlacedBox = Readonly<{
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+}>;
 
 type Texture = {
 	readonly config: Rect,
@@ -74,6 +101,26 @@ const MIN_VIEW_HEIGHT = 200;
 const GHOST_ALPHA = 0.35;
 const ANIMATION_VALUE = "a:";
 const NO_OFFSET: AnimationOffset = { x: 0, y: 0 };
+const DEFAULT_BPM = 120;
+const MAX_BPM = 999;
+const PSYCH_HOLD_SCALE = 1.1;
+const BEAT_FLASH_MS = 120;
+const BEAT_KEYS: Readonly<Record<string, number>> = {
+	ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3,
+	KeyD: 0, KeyF: 1, KeyJ: 2, KeyK: 3
+};
+const BEAT_ARROWS = ["←", "↓", "↑", "→"];
+
+function characterFormat(): CharacterFileFormat | "none" {
+	return APP.i.packOptions.characterFile ?? "none";
+}
+
+function isTyping(target: EventTarget | null) {
+	return target instanceof HTMLTextAreaElement
+		|| target instanceof HTMLSelectElement
+		|| (target instanceof HTMLInputElement && !["checkbox", "radio", "button", "range", "color"].includes(target.type))
+		|| (target instanceof HTMLElement && target.isContentEditable);
+}
 
 function frameFile(config: Rect) {
 	return config.originalFile || config.file || "";
@@ -111,6 +158,13 @@ class SpritesPlayer extends React.Component<Props, State> {
 	private pendingFrame: number | null = null;
 	private ghostTexture: Texture | null = null;
 	private alignCanvas: HTMLCanvasElement | null = null;
+	private readonly beatDotRef: React.RefObject<HTMLDivElement> = React.createRef();
+	private beatPlayer: BeatPlayer | null = null;
+	private beatEntries: Map<string, BeatEntry> = new Map();
+	private beatFrame: number | null = null;
+	private beatShown = -1;
+	private beatShownAt = 0;
+	private saving = false;
 
 	private updateTimer: NodeJS.Timeout | number | null = null;
 
@@ -137,19 +191,77 @@ class SpritesPlayer extends React.Component<Props, State> {
 			paused: false,
 			frameLabel: "",
 			frameOffsetX: "0",
-			frameOffsetY: "0"
+			frameOffsetY: "0",
+			format: characterFormat(),
+			settings: APP.i.api.getCharacterSettings(),
+			settingsVersion: 0,
+			beat: false,
+			bpm: String(DEFAULT_BPM),
+			miss: false,
+			saveScope: "current",
+			saveBackground: "#ffffff",
+			saveTransparent: true
 		};
 	}
 
 	override componentDidMount = () => {
 		TypedObserver.imagesListSelectedChanged.on(this.onImagesSelected, this);
+		TypedObserver.packOptionsChanged.on(this.onOptionsChanged, this);
+		TypedObserver.packExporterChanged.on(this.onOptionsChanged, this);
+		TypedObserver.imagesListChanged.on(this.onImagesChanged, this);
+		globalThis.addEventListener("keydown", this.onBeatKeyDown);
+		globalThis.addEventListener("keyup", this.onBeatKeyUp);
 
 		if(this.props.start) this.setup();
 		else this.stop();
 	}
 
 	override componentWillUnmount = () => {
+		TypedObserver.packOptionsChanged.off(this.onOptionsChanged, this);
+		TypedObserver.packExporterChanged.off(this.onOptionsChanged, this);
+		TypedObserver.imagesListChanged.off(this.onImagesChanged, this);
+		globalThis.removeEventListener("keydown", this.onBeatKeyDown);
+		globalThis.removeEventListener("keyup", this.onBeatKeyUp);
 		this.stop();
+	}
+
+	onOptionsChanged = (options: PackOptions) => {
+		const format = options.characterFile ?? "none";
+		if(format === this.state.format) return;
+
+		this.setState({format});
+		this.redrawCharacter();
+	}
+
+	onImagesChanged = () => {
+		Promise.resolve().then(this.syncSettings);
+	}
+
+	syncSettings = () => {
+		const settings = APP.i.api.getCharacterSettings();
+		if(settings === this.state.settings) return;
+
+		this.setState({settings, settingsVersion: this.state.settingsVersion + 1});
+		this.redrawCharacter();
+	}
+
+	onSettingsChange = (settings: CharacterSettings) => {
+		APP.i.api.setCharacterSettings(settings);
+		this.setState({settings: APP.i.api.getCharacterSettings()});
+		this.redrawCharacter();
+	}
+
+	redrawCharacter = () => {
+		if(this.beatPlayer) {
+			this.beatPlayer.setOptions(this.beatOptions(), performance.now());
+			this.fitFramesView();
+			return;
+		}
+
+		if(this.selectedAnimation !== null) {
+			this.fitFramesView();
+			this.renderFrames();
+		}
 	}
 
 	onImagesSelected = (list: string[]) => {
@@ -175,7 +287,7 @@ class SpritesPlayer extends React.Component<Props, State> {
 			this.setState({atlas: false, labels: [], label: "", ghost: "", offsetX: "0", offsetY: "0"});
 		}
 
-		if(this.framesData === this.props.data && this.updateTimer) return;
+		if(this.framesData === this.props.data && (this.updateTimer || this.beatPlayer)) return;
 		this.framesData = this.props.data;
 
 		this.textures = [];
@@ -223,6 +335,8 @@ class SpritesPlayer extends React.Component<Props, State> {
 
 		const json = parseAnimationJson(APP.i.getPackedAnimation(false) ?? "");
 		if(!json) return false;
+
+		if(this.beatPlayer) this.endBeat();
 
 		const sprites = new Map<string, Texture>();
 		for(const part of this.props.data) {
@@ -443,13 +557,12 @@ class SpritesPlayer extends React.Component<Props, State> {
 		for(const [key, values] of settings) APP.i.api.setCharacterAnimation(key, values);
 
 		APP.i.api.setImportedCharacter(character);
+		APP.i.api.setCharacterSettings(importedCharacterSettings(character));
 		PackProperties.i.setCharacterFile(character.format);
 
+		this.setState({settings: APP.i.api.getCharacterSettings(), settingsVersion: this.state.settingsVersion + 1});
 		this.refreshAnimations();
-		if(this.selectedAnimation !== null) {
-			this.fitFramesView();
-			this.renderFrames();
-		}
+		this.redrawCharacter();
 
 		const found = character.animations.length - missing.length;
 		let message = I18.f("CHARACTER_IMPORTED", file.name, String(found), String(character.animations.length));
@@ -616,6 +729,8 @@ class SpritesPlayer extends React.Component<Props, State> {
 			animationGhost: this.ghostAnimation,
 			...this.animationFields(animations.find(item => item.key === this.selectedAnimation))
 		});
+
+		if(this.beatPlayer) this.startBeat(true);
 	}
 
 	selectAnimation = (key: string | null) => {
@@ -752,7 +867,8 @@ class SpritesPlayer extends React.Component<Props, State> {
 		if(!feet) return null;
 
 		const placement = this.framePlacement(texture.config);
-		return { x: placement.x + feet.x, y: placement.y + feet.y };
+		const x = placement.x + feet.x;
+		return { x: this.flipped() ? this.flipWidth(texture.config) - x : x, y: placement.y + feet.y };
 	}
 
 	autoAlign = () => {
@@ -826,6 +942,27 @@ class SpritesPlayer extends React.Component<Props, State> {
 		};
 	}
 
+	flipped = () => {
+		return isFlipped(APP.i.api.getCharacterSettings(), characterFormat());
+	}
+
+	flipWidth = (config: Rect) => {
+		const cropped = config.trimmed && APP.i.packOptions.trimMode === "crop";
+		return cropped ? config.frame.w : Math.max(1, Math.round(config.sourceSize.w * (APP.i.getPackScale() || 1)));
+	}
+
+	sourceWidth = (config: Rect) => {
+		const cropped = config.trimmed && APP.i.packOptions.trimMode === "crop";
+		return cropped ? config.spriteSourceSize.w : config.sourceSize.w;
+	}
+
+	placedBox = (texture: Texture, offset: AnimationOffset, flip: boolean): PlacedBox => {
+		const placement = this.framePlacement(texture.config);
+		const x = flip ? this.flipWidth(texture.config) - placement.x - placement.w : placement.x;
+
+		return { x: x - offset.x, y: placement.y - offset.y, w: placement.w, h: placement.h };
+	}
+
 	resizeView = (width: number, height: number) => {
 		this.width = width;
 		this.height = height;
@@ -835,39 +972,50 @@ class SpritesPlayer extends React.Component<Props, State> {
 		if(canvas.height !== height) canvas.height = height;
 	}
 
-	fitFramesView = (keepIfFits: boolean = false) => {
-		this.ghostTexture = this.ghostAnimation === null ? null : this.animationTextures(this.ghostAnimation)[0] ?? null;
-
+	boxesBounds = (boxes: readonly PlacedBox[]): ExportBounds => {
 		let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
 
-		const include = (texture: Texture, offset: AnimationOffset) => {
-			const placement = this.framePlacement(texture.config);
-			const x = placement.x - offset.x;
-			const y = placement.y - offset.y;
+		for(const box of boxes) {
+			if(box.x < left) left = box.x;
+			if(box.y < top) top = box.y;
+			if(box.x + box.w > right) right = box.x + box.w;
+			if(box.y + box.h > bottom) bottom = box.y + box.h;
+		}
 
-			if(x < left) left = x;
-			if(y < top) top = y;
-			if(x + placement.w > right) right = x + placement.w;
-			if(y + placement.h > bottom) bottom = y + placement.h;
-		};
+		if(left > right || top > bottom) return { left: 0, top: 0, right: 0, bottom: 0 };
+		return { left, top, right, bottom };
+	}
+
+	fitFramesView = (keepIfFits: boolean = false) => {
+		const flip = this.flipped();
+		const boxes: PlacedBox[] = [];
+
+		if(this.beatPlayer) {
+			for(const entry of this.beatEntries.values()) {
+				const offset = this.characterOffset(entry.key);
+				for(const texture of entry.textures) boxes.push(this.placedBox(texture, offset, flip));
+			}
+
+			this.fitBoxes(boxes, keepIfFits);
+			return;
+		}
+
+		this.ghostTexture = this.ghostAnimation === null ? null : this.animationTextures(this.ghostAnimation)[0] ?? null;
 
 		const offset = this.characterOffset(this.selectedAnimation);
 		for(const texture of this.currentTextures) {
-			include(texture, offset);
-			include(texture, NO_OFFSET);
+			boxes.push(this.placedBox(texture, offset, flip), this.placedBox(texture, NO_OFFSET, flip));
 		}
 
 		if(this.ghostTexture) {
-			include(this.ghostTexture, this.characterOffset(this.ghostAnimation));
-			include(this.ghostTexture, NO_OFFSET);
+			boxes.push(this.placedBox(this.ghostTexture, this.characterOffset(this.ghostAnimation), flip), this.placedBox(this.ghostTexture, NO_OFFSET, flip));
 		}
 
-		if(left > right || top > bottom) {
-			left = 0;
-			top = 0;
-			right = 0;
-			bottom = 0;
-		}
+		this.fitBoxes(boxes, keepIfFits);
+	}
+
+	fitBoxes = (boxes: readonly PlacedBox[], keepIfFits: boolean) => {
+		const { left, top, right, bottom } = this.boxesBounds(boxes);
 
 		if(keepIfFits) {
 			const view = this.framesView;
@@ -972,6 +1120,8 @@ class SpritesPlayer extends React.Component<Props, State> {
 
 	update = (skipFrameUpdate:boolean) => {
 		if(this.updateTimer) clearTimeout(this.updateTimer);
+		this.updateTimer = null;
+		if(this.beatPlayer) return;
 
 		if(!skipFrameUpdate && (!this.paused || this.atlas)) {
 			this.currentFrame++;
@@ -996,16 +1146,16 @@ class SpritesPlayer extends React.Component<Props, State> {
 		ctx.globalAlpha = 1;
 		ctx.clearRect(0, 0, this.width, this.height);
 
-		if(atlas.ghostFrame !== null) this.drawAtlasFrame(ctx, atlas, atlas.ghostFrame, GHOST_ALPHA);
-		this.drawAtlasFrame(ctx, atlas, atlas.start + this.currentFrame, 1);
+		if(atlas.ghostFrame !== null) this.drawAtlasFrame(ctx, atlas, atlas.ghostFrame, GHOST_ALPHA, atlas.view);
+		this.drawAtlasFrame(ctx, atlas, atlas.start + this.currentFrame, 1, atlas.view);
 
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.globalAlpha = 1;
 	}
 
-	drawAtlasFrame = (ctx: CanvasRenderingContext2D, atlas: AtlasPlayback, frameIndex: number, alpha: number) => {
+	drawAtlasFrame = (ctx: CanvasRenderingContext2D, atlas: AtlasPlayback, frameIndex: number, alpha: number, base: AtlasMatrix) => {
 		const offset = this.offsetAt(frameIndex);
-		const view = concatMatrix(atlas.view, [1, 0, 0, 1, offset.x, offset.y]);
+		const view = concatMatrix(base, [1, 0, 0, 1, offset.x, offset.y]);
 
 		for(const draw of atlas.timeline.getDraws(frameIndex)) {
 			const texture = atlas.sprites.get(draw.name);
@@ -1036,30 +1186,35 @@ class SpritesPlayer extends React.Component<Props, State> {
 	}
 
 	renderFrames = () => {
+		if(this.beatPlayer) return;
+
 		const ctx = this.viewRef.current.getContext("2d");
 		if(!ctx) return;
+
+		const flip = this.flipped();
 
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.globalAlpha = 1;
 		ctx.clearRect(0, 0, this.width, this.height);
+		ctx.imageSmoothingEnabled = !APP.i.api.getCharacterSettings().pixel;
 
-		if(this.ghostTexture) this.drawPlacedFrame(ctx, this.ghostTexture, this.characterOffset(this.ghostAnimation), GHOST_ALPHA);
+		if(this.ghostTexture) this.drawPlacedFrame(ctx, this.ghostTexture, this.characterOffset(this.ghostAnimation), GHOST_ALPHA, flip, this.framesView);
 
 		const texture = this.currentTextures[this.currentFrame];
-		if(texture) this.drawPlacedFrame(ctx, texture, this.characterOffset(this.selectedAnimation), 1);
+		if(texture) this.drawPlacedFrame(ctx, texture, this.characterOffset(this.selectedAnimation), 1, flip, this.framesView);
 
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.globalAlpha = 1;
 	}
 
-	drawPlacedFrame = (ctx: CanvasRenderingContext2D, texture: Texture, offset: AnimationOffset, alpha: number) => {
-		const view = this.framesView;
-		const placement = this.framePlacement(texture.config);
+	drawPlacedFrame = (ctx: CanvasRenderingContext2D, texture: Texture, offset: AnimationOffset, alpha: number, flip: boolean, view: FramesView) => {
+		const box = this.placedBox(texture, offset, flip);
 		const frame = texture.config.frame;
 
 		ctx.setTransform(view.zoom, 0, 0, view.zoom,
-			view.x + (placement.x - offset.x) * view.zoom,
-			view.y + (placement.y - offset.y) * view.zoom);
+			view.x + box.x * view.zoom,
+			view.y + box.y * view.zoom);
+		if(flip) ctx.transform(-1, 0, 0, 1, box.w, 0);
 		ctx.globalAlpha = alpha;
 
 		if(texture.config.rotated) {
@@ -1165,12 +1320,353 @@ class SpritesPlayer extends React.Component<Props, State> {
 	stop = () => {
 		if(this.updateTimer) clearTimeout(this.updateTimer);
 		this.updateTimer = null;
+		if(this.beatPlayer) this.endBeat();
+	}
+
+	beatOptions = (): BeatOptions => {
+		const format = characterFormat();
+		const settings = APP.i.api.getCharacterSettings();
+		const bpm = Math.max(1, Math.min(MAX_BPM, Number(this.state.bpm) || DEFAULT_BPM));
+		const danceIdle = this.beatEntries.has("danceLeft") && this.beatEntries.has("danceRight");
+		const psychLike = format === "psych" || format === "nmv" || format === "none";
+
+		return {
+			bpm,
+			danceEvery: format === "vslice" || danceIdle ? 1 : 2,
+			holdSteps: (settings.singDuration ?? defaultSingDuration(format)) * (psychLike ? PSYCH_HOLD_SCALE : 1),
+			missHoldScale: format === "vslice" ? 2 : 1
+		};
+	}
+
+	startBeat = (quiet: boolean = false) => {
+		const entries = new Map<string, BeatEntry>();
+		const animations = new Map<string, BeatAnimation>();
+
+		for(const animation of this.getAnimations()) {
+			if(entries.has(animation.anim)) continue;
+
+			const textures = this.animationTextures(animation.key);
+			if(!textures.length) continue;
+
+			entries.set(animation.anim, { key: animation.key, textures });
+			animations.set(animation.anim, { frames: textures.length, fps: animation.fps, loop: animation.loop });
+		}
+
+		if(this.atlas || !BeatPlayer.canDance(animations)) {
+			if(this.beatPlayer) this.stopBeat();
+			if(!quiet) TypedObserver.showMessage.emit(I18.f("PLAYER_BEAT_NO_IDLE"));
+			return;
+		}
+
+		const now = performance.now();
+		const previous = this.beatPlayer;
+		this.beatEntries = entries;
+		this.beatPlayer = new BeatPlayer(animations, this.beatOptions());
+		this.beatPlayer.start(now);
+
+		if(previous) return;
+
+		if(this.updateTimer) clearTimeout(this.updateTimer);
+		this.updateTimer = null;
+		this.beatShown = -1;
+		this.setState({beat: true});
+		this.fitFramesView();
+		this.beatFrame = requestAnimationFrame(this.beatTick);
+	}
+
+	endBeat = () => {
+		if(this.beatFrame !== null) cancelAnimationFrame(this.beatFrame);
+		this.beatFrame = null;
+		this.beatPlayer = null;
+		this.beatEntries = new Map();
+		this.setState({beat: false});
+	}
+
+	stopBeat = () => {
+		this.endBeat();
+		if(this.selectedAnimation !== null) this.fitFramesView();
+		else this.resizeView(this.framesWidth, this.framesHeight);
+		this.update(true);
+	}
+
+	toggleBeat = () => {
+		if(this.beatPlayer) this.stopBeat();
+		else this.startBeat();
+	}
+
+	onBpmChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+		this.setState({bpm: e.target.value}, () => {
+			if(this.beatPlayer) this.beatPlayer.setOptions(this.beatOptions(), performance.now());
+		});
+	}
+
+	onMissChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+		this.setState({miss: e.target.checked});
+	}
+
+	beatTick = () => {
+		const player = this.beatPlayer;
+		const ctx = this.viewRef.current?.getContext("2d");
+		if(!player || !ctx) return;
+
+		const now = performance.now();
+		const state = player.frame(now);
+		const entry = state.anim === null ? undefined : this.beatEntries.get(state.anim);
+		const texture = entry?.textures[state.frame];
+
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.globalAlpha = 1;
+		ctx.clearRect(0, 0, this.width, this.height);
+		ctx.imageSmoothingEnabled = !APP.i.api.getCharacterSettings().pixel;
+		if(texture) this.drawPlacedFrame(ctx, texture, this.characterOffset(entry.key), 1, this.flipped(), this.framesView);
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+		if(state.beat !== this.beatShown) {
+			this.beatShown = state.beat;
+			this.beatShownAt = now;
+		}
+
+		const dot = this.beatDotRef.current;
+		if(dot) dot.style.opacity = now - this.beatShownAt < BEAT_FLASH_MS ? "1" : "0.2";
+
+		this.beatFrame = requestAnimationFrame(this.beatTick);
+	}
+
+	pressBeat = (direction: number) => {
+		this.beatPlayer?.press(direction, this.state.miss, performance.now());
+	}
+
+	releaseBeat = (direction: number) => {
+		this.beatPlayer?.release(direction, performance.now());
+	}
+
+	onBeatKeyDown = (e: KeyboardEvent) => {
+		const direction = BEAT_KEYS[e.code];
+		if(!this.beatPlayer || !this.props.start || direction === undefined || isTyping(e.target) || e.ctrlKey || e.altKey || e.metaKey) return;
+
+		e.preventDefault();
+		if(!e.repeat) this.beatPlayer.press(direction, e.shiftKey || this.state.miss, performance.now());
+	}
+
+	onBeatKeyUp = (e: KeyboardEvent) => {
+		const direction = BEAT_KEYS[e.code];
+		if(!this.beatPlayer || direction === undefined) return;
+
+		this.beatPlayer.release(direction, performance.now());
+	}
+
+	bakeOffsets = () => {
+		const animations = this.getAnimations().filter(animation => animation.offset.x !== 0 || animation.offset.y !== 0);
+		if(!animations.length) return;
+
+		TypedObserver.showMessage.emit(I18.f("PLAYER_BAKE_OFFSETS_CONFIRM", String(animations.length)), [
+			{ name: "yes", caption: I18.f("YES"), callback: () => this.doBakeOffsets(animations) },
+			{ name: "no", caption: I18.f("NO") }
+		]);
+	}
+
+	doBakeOffsets = (animations: readonly ResolvedAnimation[]) => {
+		const offsets = new Map(animations.map(animation => [animation.key, animation.offset]));
+		const moved = new Set<object>();
+		let frames = 0;
+
+		for(const [name, image] of Object.entries(APP.i.images)) {
+			const rect = image.rect;
+			const offset = offsets.get(animationKey(name));
+			if(!rect || !offset || moved.has(rect.frameSize)) continue;
+
+			moved.add(rect.frameSize);
+			rect.frameSize.x -= offset.x;
+			rect.frameSize.y -= offset.y;
+			if(rect.importedOffset) rect.importedOffset = { x: rect.importedOffset.x - offset.x, y: rect.importedOffset.y - offset.y };
+			frames++;
+		}
+
+		for(const key of offsets.keys()) APP.i.api.setCharacterAnimation(key, { offset: { x: 0, y: 0 } });
+
+		this.refreshAnimations();
+		this.redrawCharacter();
+		TypedObserver.showMessage.emit(I18.f("PLAYER_BAKE_OFFSETS_DONE", String(frames)));
+	}
+
+	atlasCharacterOffsets = () => {
+		const stored = APP.i.api.getCharacterAnimations();
+		const offsets = new Map<string, AnimationOffset>();
+
+		for(const label of this.state.labels) {
+			const offset = stored.get(label.name)?.offset;
+			if(offset && (offset.x !== 0 || offset.y !== 0)) offsets.set(label.name, offset);
+		}
+
+		return offsets;
+	}
+
+	bakeAtlasOffsets = () => {
+		const offsets = this.atlasCharacterOffsets();
+		if(!offsets.size) return;
+
+		TypedObserver.showMessage.emit(I18.f("PLAYER_BAKE_ATLAS_CONFIRM", String(offsets.size)), [
+			{ name: "yes", caption: I18.f("YES"), callback: () => this.doBakeAtlasOffsets(offsets) },
+			{ name: "no", caption: I18.f("NO") }
+		]);
+	}
+
+	doBakeAtlasOffsets = (offsets: ReadonlyMap<string, AnimationOffset>) => {
+		const api = APP.i.api;
+
+		for(const [name, offset] of offsets) {
+			const current = api.getAnimationOffsets().get(name) ?? NO_OFFSET;
+			api.setAnimationOffset(name, { x: current.x - offset.x, y: current.y - offset.y });
+			api.setCharacterAnimation(name, { offset: { x: 0, y: 0 } });
+		}
+
+		const atlas = this.atlas;
+		const label = atlas && this.state.label !== "" ? atlas.timeline.labels[Number(this.state.label)] : null;
+		this.setState(this.shownOffset(label ? label.name : WHOLE_ANIMATION));
+		this.fitAtlasView();
+		this.renderAtlas();
+	}
+
+	mirrorSide = () => {
+		const animations = this.getAnimations();
+		const widths = new Map<string, number>();
+
+		for(const animation of animations) {
+			const first = this.animationTextures(animation.key)[0];
+			if(first) widths.set(animation.key, this.sourceWidth(first.config));
+		}
+
+		for(const [key, values] of mirroredAnimations(animations, widths)) APP.i.api.setCharacterAnimation(key, values);
+
+		const settings = APP.i.api.getCharacterSettings();
+		this.onSettingsChange(characterFormat() === "vslice" ? { flipX: !(settings.flipX ?? false) } : { player: !(settings.player ?? false) });
+		this.refreshAnimations();
+		this.redrawCharacter();
+	}
+
+	onSaveScopeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+		this.setState({saveScope: e.target.value === "all" ? "all" : "current"});
+	}
+
+	onSaveBackgroundChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+		this.setState({saveBackground: e.target.value});
+	}
+
+	onSaveTransparentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+		this.setState({saveTransparent: e.target.checked});
+	}
+
+	framesExport = (scope: SaveScope) => {
+		const all = this.getAnimations().sort((a, b) => animationRank(a.anim) - animationRank(b.anim) || (a.anim === b.anim ? 0 : a.anim > b.anim ? 1 : -1));
+		const animations = scope === "all" ? all : all.filter(animation => animation.key === this.selectedAnimation);
+		const flip = this.flipped();
+		const frames: ExportFrame[] = [];
+		const boxes: PlacedBox[] = [];
+
+		for(const animation of animations) {
+			const offset = this.characterOffset(animation.key);
+			const delay = 1000 / Math.max(1, animation.fps);
+
+			for(const texture of this.animationTextures(animation.key)) {
+				boxes.push(this.placedBox(texture, offset, flip));
+				frames.push({ delay, draw: (ctx, x, y) => this.drawPlacedFrame(ctx, texture, offset, 1, flip, { zoom: 1, x, y }) });
+			}
+		}
+
+		const name = scope === "all" || !animations.length ? "" : animations[0].anim;
+		return { frames, bounds: this.boxesBounds(boxes), name };
+	}
+
+	atlasExport = (scope: SaveScope) => {
+		const atlas = this.atlas;
+		const label = scope === "current" && this.state.label !== "" ? atlas.timeline.labels[Number(this.state.label)] : null;
+		const start = label ? label.start : 0;
+		const length = label ? label.length : atlas.timeline.frameCount;
+		const delay = 1000 / Math.max(1, Number(this.speedRef.current.value) || 24);
+		const frames: ExportFrame[] = [];
+		let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+
+		for(let frame = start; frame < start + length; frame++) {
+			const offset = this.offsetAt(frame);
+
+			for(const draw of atlas.timeline.getDraws(frame)) {
+				const texture = atlas.sprites.get(draw.name);
+				if(!texture) continue;
+
+				const m = draw.matrix;
+				const w = texture.config.frame.w;
+				const h = texture.config.frame.h;
+				for(const [cx, cy] of [[0, 0], [w, 0], [0, h], [w, h]]) {
+					const px = m[0] * cx + m[2] * cy + m[4] + offset.x;
+					const py = m[1] * cx + m[3] * cy + m[5] + offset.y;
+					left = Math.min(left, px);
+					right = Math.max(right, px);
+					top = Math.min(top, py);
+					bottom = Math.max(bottom, py);
+				}
+			}
+
+			frames.push({ delay, draw: (ctx, x, y) => this.drawAtlasFrame(ctx, atlas, frame, 1, [1, 0, 0, 1, x, y]) });
+		}
+
+		const bounds = left > right ? { left: 0, top: 0, right: 0, bottom: 0 } : { left, top, right, bottom };
+		return { frames, bounds, name: label ? label.name : "" };
+	}
+
+	saveAnimation = async (video: boolean) => {
+		if(this.saving) return;
+
+		if(video && !videoType()) {
+			TypedObserver.showMessage.emit(I18.f("PLAYER_SAVE_NO_VIDEO"));
+			return;
+		}
+
+		const data = this.atlas ? this.atlasExport(this.state.saveScope) : this.framesExport(this.state.saveScope);
+		if(!data.frames.length) {
+			TypedObserver.showMessage.emit(I18.f("PLAYER_SAVE_EMPTY"));
+			return;
+		}
+
+		const base = APP.i.packOptions.fileName || "animation";
+		const request = {
+			name: data.name ? base + "-" + data.name.replace(/[\\/:*?"<>|]/g, "_") : base,
+			frames: data.frames,
+			bounds: data.bounds,
+			background: !video && this.state.saveTransparent ? null : this.state.saveBackground,
+			pixel: Boolean(APP.i.api.getCharacterSettings().pixel)
+		};
+
+		this.saving = true;
+		Observer.emit(GLOBAL_EVENT.SHOW_PROCESSING);
+		try {
+			await (video ? saveVideo(request) : saveGif(request));
+		}
+		catch (e) {
+			console.error(e);
+			TypedObserver.showMessage.emit(I18.f("PLAYER_SAVE_ERROR", e instanceof Error ? e.message : String(e)));
+		}
+		finally {
+			this.saving = false;
+			Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
+		}
+	}
+
+	saveGif = () => {
+		this.saveAnimation(false);
+	}
+
+	saveVideo = () => {
+		this.saveAnimation(true);
 	}
 
 	override render() {
 		const framesMode = !this.state.atlas && this.state.animations.length > 0;
 		const animationMode = framesMode && this.state.animation !== null;
 		const selected = this.state.animations.find(item => item.key === this.state.animation);
+		const framesBakeable = framesMode && this.state.animations.some(item => item.offset.x !== 0 || item.offset.y !== 0);
+		const atlasBakeable = this.state.atlas && this.atlasCharacterOffsets().size > 0;
+		const canSave = this.state.atlas || framesMode;
+		const format = this.state.format;
 
 		return (
 			<div ref={this.containerRef} className="player-container">
@@ -1229,6 +1725,13 @@ class SpritesPlayer extends React.Component<Props, State> {
 								</td>
 								<td></td>
 							</tr>
+							<tr style={{display: this.state.atlas && atlasBakeable ? '' : 'none'}} title={I18.f("PLAYER_BAKE_ATLAS_TITLE")}>
+								<td></td>
+								<td>
+									<div className="btn back-800 border-color-gray color-white" onClick={this.bakeAtlasOffsets}>{I18.f("PLAYER_BAKE_ATLAS")}</div>
+								</td>
+								<td></td>
+							</tr>
 							<tr style={{display: framesMode ? '' : 'none'}}>
 								<td>
 									{I18.f("SHOW_SPRITES")}
@@ -1243,6 +1746,7 @@ class SpritesPlayer extends React.Component<Props, State> {
 								</td>
 								<td>
 									{this.state.animations.length > 1 ? <div className="btn back-800 border-color-gray color-white" title={I18.f("PLAYER_AUTO_ALIGN_TITLE")} onClick={this.autoAlign}>{I18.f("PLAYER_AUTO_ALIGN")}</div> : null}
+									{framesBakeable ? <div className="btn back-800 border-color-gray color-white" title={I18.f("PLAYER_BAKE_OFFSETS_TITLE")} onClick={this.bakeOffsets}>{I18.f("PLAYER_BAKE_OFFSETS")}</div> : null}
 								</td>
 							</tr>
 							<tr style={{display: framesMode || this.state.atlas ? '' : 'none'}} title={I18.f("PLAYER_IMPORT_CHARACTER_TITLE")}>
@@ -1348,6 +1852,72 @@ class SpritesPlayer extends React.Component<Props, State> {
 									<div className="btn back-800 border-color-gray color-white" onClick={this.deleteCurrentFrame}>{I18.f("PLAYER_DELETE_FRAME")}</div>
 								</td>
 							</tr>
+							<tr style={{display: framesMode ? '' : 'none'}} title={I18.f("PLAYER_BEAT_TITLE")}>
+								<td>
+									{I18.f("PLAYER_BEAT")}
+								</td>
+								<td>
+									<div className="btn back-800 border-color-gray color-white" onClick={this.toggleBeat}>{I18.f(this.state.beat ? "PLAYER_BEAT_STOP" : "PLAYER_BEAT_START")}</div>
+									<input type="number" min="1" max={MAX_BPM} className="border-color-gray player-offset" title={I18.f("PLAYER_BPM")} value={this.state.bpm} onChange={this.onBpmChange}/>
+									{I18.f("PLAYER_BPM")}
+								</td>
+								<td>
+									<div ref={this.beatDotRef} className="player-beat-dot" style={{display: this.state.beat ? '' : 'none'}}></div>
+								</td>
+							</tr>
+							<tr style={{display: framesMode && this.state.beat ? '' : 'none'}}>
+								<td></td>
+								<td>
+									{BEAT_ARROWS.map((arrow, direction) => (
+										<div key={"beat-arrow-" + direction} className="btn back-800 border-color-gray color-white player-beat-arrow"
+											onPointerDown={() => this.pressBeat(direction)}
+											onPointerUp={() => this.releaseBeat(direction)}
+											onPointerLeave={() => this.releaseBeat(direction)}>{arrow}</div>
+									))}
+								</td>
+								<td>
+									<label className="player-beat-miss">
+										<input type="checkbox" checked={this.state.miss} onChange={this.onMissChange}/> {I18.f("PLAYER_BEAT_MISS")}
+									</label>
+								</td>
+							</tr>
+							<tr style={{display: canSave ? '' : 'none'}} title={I18.f("PLAYER_SAVE_AS_TITLE")}>
+								<td>
+									{I18.f("PLAYER_SAVE_AS")}
+								</td>
+								<td>
+									<div className="btn back-800 border-color-gray color-white" onClick={this.saveGif}>{I18.f("PLAYER_SAVE_GIF")}</div>
+									<div className="btn back-800 border-color-gray color-white" onClick={this.saveVideo}>{I18.f("PLAYER_SAVE_VIDEO")}</div>
+								</td>
+								<td>
+									<select className="border-color-gray" value={this.state.saveScope} onChange={this.onSaveScopeChange}>
+										<option value="current">{I18.f("PLAYER_SAVE_CURRENT")}</option>
+										<option value="all">{I18.f("PLAYER_SAVE_ALL")}</option>
+									</select>
+								</td>
+							</tr>
+							<tr style={{display: canSave ? '' : 'none'}} title={I18.f("PLAYER_SAVE_BACKGROUND_TITLE")}>
+								<td>
+									{I18.f("PLAYER_SAVE_BACKGROUND")}
+								</td>
+								<td>
+									<input type="color" className="border-color-gray player-color" value={this.state.saveBackground} onChange={this.onSaveBackgroundChange}/>
+								</td>
+								<td>
+									<label>
+										<input type="checkbox" checked={this.state.saveTransparent} onChange={this.onSaveTransparentChange}/> {I18.f("PLAYER_SAVE_TRANSPARENT")}
+									</label>
+								</td>
+							</tr>
+							<CharacterSettingsRows
+								visible={framesMode || this.state.atlas}
+								format={format}
+								settings={this.state.settings}
+								version={this.state.settingsVersion}
+								canMirror={framesMode && this.state.animations.length > 1}
+								iconPlaceholder={format === "vslice" ? (APP.i.packOptions.fileName || "character") : "face"}
+								onChange={this.onSettingsChange}
+								onMirror={this.mirrorSide}/>
 							<tr>
 								<td>
 									{I18.f("ANIMATION_SPEED")}

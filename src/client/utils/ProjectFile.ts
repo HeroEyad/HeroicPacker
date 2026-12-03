@@ -4,7 +4,7 @@ import type { LoadedImages, PackOptions, Rect } from 'api/types';
 import type { AnimationFile } from 'api/FunkinPackerApi';
 import type { AnimationOffset } from 'api/utils/AnimateAtlas';
 import type { AtlasMeta } from 'api/utils/AtlasMeta';
-import type { CharacterAnimation, ImportedCharacter } from 'api/utils/Character';
+import type { CharacterAnimation, CharacterSettings, ImportedCharacter } from 'api/utils/Character';
 import type { RepackInfoEvent } from '../ui/StatsInfo';
 
 export const PROJECT_EXTENSION = ".heroic";
@@ -35,6 +35,7 @@ export type ProjectState = {
 	animation: AnimationFile | null;
 	animationOffsets: Record<string, AnimationOffset>;
 	characterAnimations: Record<string, Partial<CharacterAnimation>>;
+	characterSettings: CharacterSettings;
 	importedCharacter: ImportedCharacter | null;
 	repackInfo: RepackInfoEvent | null;
 };
@@ -130,6 +131,7 @@ export function writeProject(state: ProjectState, appVersion: string): Promise<B
 		animation: state.animation && { name: state.animation.name, file: ANIMATION_FILE },
 		animationOffsets: state.animationOffsets,
 		characterAnimations: state.characterAnimations,
+		characterSettings: state.characterSettings,
 		importedCharacter: state.importedCharacter,
 		repackInfo: state.repackInfo
 	};
@@ -219,6 +221,7 @@ export async function readProject(file: Blob): Promise<ProjectState> {
 		animation,
 		animationOffsets: manifest.animationOffsets ?? {},
 		characterAnimations: manifest.characterAnimations ?? {},
+		characterSettings: manifest.characterSettings && typeof manifest.characterSettings === "object" ? manifest.characterSettings : {},
 		importedCharacter: manifest.importedCharacter ?? null,
 		repackInfo: manifest.repackInfo ?? null
 	};

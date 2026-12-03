@@ -139,7 +139,7 @@ export async function readJobFrames(job: Job) {
 	return { images, order, sizes, area } as const;
 }
 
-export async function optimizeJob(job: Job, base: PackOptions): Promise<BulkOutput> {
+export async function optimizeJob(job: Job, base: PackOptions, keepSmaller: boolean = true): Promise<BulkOutput> {
 	const name = jobName(job);
 	let beforeSizes: string[] = [];
 	let before = 0;
@@ -177,7 +177,7 @@ export async function optimizeJob(job: Job, base: PackOptions): Promise<BulkOutp
 		const afterSizes = buffers.map(buffer => buffer.width + "x" + buffer.height);
 
 		const unchanged = packed.scale === 1 && textureFormat === "png" && filterClass === Filter;
-		if (after >= before && unchanged && job.sheets.length && !job.loose.length) {
+		if (keepSmaller && after >= before && unchanged && job.sheets.length && !job.loose.length) {
 			return { files: originalFiles(job), result: { name, before, after: before, beforeSize: beforeSizes.join(" + "), afterSize: beforeSizes.join(" + "), kept: true, error: null } };
 		}
 

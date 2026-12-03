@@ -14,7 +14,7 @@ import FunkinPackerApi from 'api/FunkinPackerApi';
 import { optimisePng } from './utils/PngOptimizer';
 import { getPackedSpriteOffsets, parseAnimationJson, transformAnimationJson } from 'api/utils/AnimateAtlas';
 import { AnimateTimeline } from 'api/utils/AnimateTimeline';
-import { buildCharacterFile, labelGroups, type CharacterFileFormat, type CharacterFrame } from 'api/utils/Character';
+import { buildCharacterFile, labelGroups, type CharacterFile, type CharacterFileFormat, type CharacterFrame } from 'api/utils/Character';
 import Filter from './filters/Filter';
 import { buildAnimationJson } from 'api/utils/AtlasExport';
 import { checkRepack, type CheckedSheet } from './utils/RepackChecker';
@@ -221,9 +221,10 @@ class APP {
 
 		const characterFile = this.packOptions.characterFile ?? "none";
 		const atlas = Boolean(exporter.animateAtlas);
-		if (characterFile !== "none" && (atlas || (exporter.exporterName === "Sparrow" && !this.api.hasAnimation()))) {
-			files.push(this.getCharacterFile(characterFile, atlas ? [fileName || "character"] : sheetNames, atlas));
-		}
+		const atlasName = fileName || "character";
+		const character = characterFile !== "none" && (atlas || (exporter.exporterName === "Sparrow" && !this.api.hasAnimation()))
+			? this.getCharacterFile(characterFile, atlas ? [atlasName] : sheetNames, atlas)
+			: null;
 
 		if (exporter.animateAtlas) {
 			try {
@@ -246,6 +247,15 @@ class APP {
 				console.error(e);
 				return;
 			}
+		}
+
+		if (character) {
+			if (this.packOptions.modLayout) {
+				const folder = "images/" + character.imageFolder + (atlas ? atlasName + "/" : "");
+				for (const file of files) file.name = folder + file.name;
+			}
+
+			files.push({ name: character.name, content: character.content, base64: false });
 		}
 
 		Downloader.run(files, this.packOptions.fileName);
@@ -275,7 +285,7 @@ class APP {
 		return labelGroups(timeline.labels, timeline.frameRate);
 	}
 
-	private getCharacterFile(format: CharacterFileFormat, images: string[], atlas: boolean): FileData {
+	private getCharacterFile(format: CharacterFileFormat, images: string[], atlas: boolean): CharacterFile {
 		const removeFileExtension = this.packOptions.removeFileExtension ?? true;
 		const prependFolderName = this.packOptions.prependFolderName ?? true;
 		const frames: CharacterFrame[] = [];
@@ -293,23 +303,18 @@ class APP {
 			}
 		}
 
-		const character = buildCharacterFile({
+		return buildCharacterFile({
 			format,
 			name: this.packOptions.fileName || "character",
 			images,
 			frames,
 			stored: this.api.getCharacterAnimations(),
 			scale: this.packScale,
+			settings: this.api.getCharacterSettings(),
 			imported: this.api.getImportedCharacter(),
 			atlas,
 			groups: atlas && this.api.hasAnimation() ? this.atlasGroups() : undefined
 		});
-
-		return {
-			name: character.name,
-			content: character.content,
-			base64: false
-		};
 	}
 
 	private exportedSpriteNames(sheets: ReadonlyArray<ReadonlyArray<Rect>>) {

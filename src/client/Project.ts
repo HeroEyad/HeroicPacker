@@ -41,6 +41,7 @@ function snapshot() {
 		idOf(api.getAnimation()),
 		[...api.getAnimationOffsets()],
 		[...api.getCharacterAnimations()],
+		api.getCharacterSettings(),
 		idOf(api.getImportedCharacter())
 	]);
 }
@@ -78,6 +79,7 @@ function currentState(): ProjectState {
 		animation: api.getAnimation(),
 		animationOffsets: Object.fromEntries(api.getAnimationOffsets()),
 		characterAnimations: Object.fromEntries(api.getCharacterAnimations()),
+		characterSettings: { ...api.getCharacterSettings() },
 		importedCharacter: api.getImportedCharacter(),
 		repackInfo
 	};
@@ -93,6 +95,7 @@ function applyState(state: ProjectState) {
 	api.setAtlasMeta(state.atlasMeta);
 	for (const [name, offset] of Object.entries(state.animationOffsets)) api.setAnimationOffset(name, offset);
 	for (const [key, settings] of Object.entries(state.characterAnimations)) api.setCharacterAnimation(key, settings);
+	api.setCharacterSettings(state.characterSettings);
 	api.setImportedCharacter(state.importedCharacter);
 	if (state.order) api.setStoredOrder(state.order);
 

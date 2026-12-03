@@ -30,6 +30,7 @@ is a tool designed to create and optimize spritesheets and texture atlas.
 **Adobe Animate texture atlases**
 
 - Repack `Animation.json` + `spritemap1.json` atlases, with `Animation.json` adjusted for trimmed and scaled sprites
+- Merge spritemaps: an atlas exported as `spritemap1`, `spritemap2`, ... becomes a single spritemap, for engines that only read the first one
 - Convert an atlas to Sparrow frames, one animation per label
 - Export any sheet as a texture atlas
 
@@ -37,7 +38,12 @@ is a tool designed to create and optimize spritesheets and texture atlas.
 
 - Preview every animation, with per-animation offsets, per-frame offsets, frame reordering and renaming
 - Auto-align lines every animation up with the idle pose as a starting point
-- Import and export character files for Psych Engine, Codename Engine, Nightmare Vision and V-Slice
+- Bake offsets into the frames, so the character needs no offsets in game. For texture atlases, the character file's offsets go into `Animation.json`
+- Import and export character files for Psych Engine, Codename Engine, Nightmare Vision and V-Slice, with the health icon, health bar color, camera offset, flip, pixel art and sing duration
+- Make playable: turns an opponent into a player character by swapping singLEFT and singRIGHT and mirroring the offsets
+- Test in time: the character dances to a BPM and sings with the arrow keys or D F J K
+- Save an animation, or all of them, as a GIF or a video
+- Mod folders: the export zip puts the sheet and the character file where the engine looks for them
 - Prefix clash warning: flags animations whose prefix also picks up another animation's frames, like `BF NOTE LEFT` and `BF NOTE LEFT MISS`, and shows the prefix to use instead or lets you rename one
 - Note skin check: confirms a `NOTE_assets` sheet has every note, hold and strum animation Psych, Codename or V-Slice looks for, with a preview of each one
 - GIF and APNG import: every frame becomes a sprite and keeps its duration
@@ -94,6 +100,7 @@ One entry per sprite.
 | `frameSize` | The frame as Sparrow sees it: `x`, `y`, `w`, `h` |
 | `duration` | Frame duration in milliseconds, when the source had one |
 | `hasDuration` | Whether `duration` is set |
+| `fullFrame` | True when the sprite isn't rotated and fills its frame with no offset, so the frame attributes can be left out |
 | `first`, `last` | True on the first and last entry, handy for separators |
 
 ### `config`

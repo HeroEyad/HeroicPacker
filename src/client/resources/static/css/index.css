@@ -448,6 +448,40 @@ body {
 	opacity: 0;
 }
 
+.player-section {
+	cursor: pointer;
+	user-select: none;
+	padding: 6px 0 2px;
+	border-top: 1px solid rgba(128,128,128,0.35);
+}
+
+.player-color {
+	width: 48px;
+	height: 24px;
+	padding: 0;
+	vertical-align: middle;
+}
+
+.player-beat-dot {
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background-color: #e8463c;
+	opacity: 0.2;
+	display: inline-block;
+	vertical-align: middle;
+}
+
+.player-beat-arrow {
+	min-width: 28px;
+	touch-action: none;
+	user-select: none;
+}
+
+.player-beat-miss {
+	white-space: nowrap;
+}
+
 .player-view-container {
 	min-height: 256px;
 	min-width: 200px;
@@ -920,6 +954,11 @@ body {
 	justify-content: space-between;
 }
 
+.main-header .left-align {
+	display: flex;
+	align-items: center;
+}
+
 .main-header-app-name {
 	display: inline-block;
 	font-size: 20px;
@@ -953,6 +992,17 @@ body {
 .main-header-github img {
 	vertical-align: middle;
 }
+
+
+.main-header-discord {
+	display: inline-block;
+	margin-left: 16px;
+}
+
+.main-header-discord img {
+	vertical-align: middle;
+}
+
 
 .main-header-ko-fi {
 	display: inline-block;
@@ -1431,6 +1481,7 @@ body {
 		height: 28px;
 	}
 
+	.main-header-discord,
 	.main-header-github,
 	.main-header-ko-fi {
 		margin-left: 4px;

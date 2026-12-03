@@ -27,6 +27,7 @@ declare type PackOptions = {
 	base64Export?: boolean;
 	optimizePNG?: boolean;
 	characterFile?: "none" | "psych" | "codename" | "nmv" | "vslice";
+	modLayout?: boolean;
 	previewBlendMode?: string;
 
 	packerCls?: PackerClass;
