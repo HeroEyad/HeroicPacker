@@ -17,6 +17,7 @@ import type { ButtonData } from './MessageBox';
 import { holdFrame, moveFrame, removeFrame } from 'api/utils/FrameTiming';
 import { flattenAtlas } from '../utils/AtlasFlattener';
 import { alignOffsets, alignReference, findFeet } from 'api/utils/AutoAlign';
+import { findJitter, type JitterFrame } from 'api/utils/JitterFinder';
 import { blendModeCss } from '../utils/BlendModes';
 import { BeatPlayer, type BeatAnimation, type BeatOptions } from 'api/utils/BeatPlayer';
 import { saveGif, saveVideo, videoType, type ExportBounds, type ExportFrame } from '../utils/AnimationExport';
@@ -56,9 +57,22 @@ interface State {
 	saveScope: SaveScope;
 	saveBackground: string;
 	saveTransparent: boolean;
+	jitter: JitterResult[] | null;
 }
 
 type SaveScope = "current" | "all";
+
+type JitterMove = Readonly<{
+	rect: Rect;
+	x: number;
+	y: number;
+}>;
+
+type JitterResult = Readonly<{
+	key: string;
+	frames: number[];
+	moves: JitterMove[];
+}>;
 
 type BeatEntry = Readonly<{
 	key: string;
@@ -165,6 +179,7 @@ class SpritesPlayer extends React.Component<Props, State> {
 	private beatShown = -1;
 	private beatShownAt = 0;
 	private saving = false;
+	private findingJitter = false;
 
 	private updateTimer: NodeJS.Timeout | number | null = null;
 
@@ -200,7 +215,8 @@ class SpritesPlayer extends React.Component<Props, State> {
 			miss: false,
 			saveScope: "current",
 			saveBackground: "#ffffff",
-			saveTransparent: true
+			saveTransparent: true,
+			jitter: null
 		};
 	}
 
@@ -289,6 +305,7 @@ class SpritesPlayer extends React.Component<Props, State> {
 
 		if(this.framesData === this.props.data && (this.updateTimer || this.beatPlayer)) return;
 		this.framesData = this.props.data;
+		this.clearJitter();
 
 		this.textures = [];
 
@@ -617,6 +634,7 @@ class SpritesPlayer extends React.Component<Props, State> {
 		rect.frameSize.x = rect.importedOffset.x - Math.round(Number(offsetX) || 0) / scale;
 		rect.frameSize.y = rect.importedOffset.y - Math.round(Number(offsetY) || 0) / scale;
 
+		this.clearJitter();
 		this.setState({ frameOffsetX: offsetX, frameOffsetY: offsetY });
 		if(this.selectedAnimation !== null) this.fitFramesView(true);
 		this.update(true);
@@ -832,7 +850,7 @@ class SpritesPlayer extends React.Component<Props, State> {
 		this.renderFrames();
 	}
 
-	frameFeet = (texture: Texture): AnimationOffset | null => {
+	frameImageData = (texture: Texture): ImageData | null => {
 		const frame = texture.config.frame;
 		if(frame.w < 1 || frame.h < 1) return null;
 
@@ -863,7 +881,14 @@ class SpritesPlayer extends React.Component<Props, State> {
 				frame.w, frame.h);
 		}
 
-		const feet = findFeet(ctx.getImageData(0, 0, frame.w, frame.h).data, frame.w, frame.h);
+		return ctx.getImageData(0, 0, frame.w, frame.h);
+	}
+
+	frameFeet = (texture: Texture): AnimationOffset | null => {
+		const image = this.frameImageData(texture);
+		if(!image) return null;
+
+		const feet = findFeet(image.data, image.width, image.height);
 		if(!feet) return null;
 
 		const placement = this.framePlacement(texture.config);
@@ -914,6 +939,106 @@ class SpritesPlayer extends React.Component<Props, State> {
 			{ name: "yes", caption: I18.f("YES"), callback: apply },
 			{ name: "no", caption: I18.f("NO") }
 		]);
+	}
+
+	jitterFrame = (texture: Texture): JitterFrame | null => {
+		const image = this.frameImageData(texture);
+		if(!image) return null;
+
+		const placement = this.framePlacement(texture.config);
+		return { x: placement.x, y: placement.y, width: image.width, height: image.height, data: image.data };
+	}
+
+	animationJitter = (key: string): JitterResult | null => {
+		const entries: { index: number, rect: Rect, frame: JitterFrame }[] = [];
+
+		this.animationTextures(key).forEach((texture, index) => {
+			const rect = texture.config.image?.rect;
+			const frame = rect ? this.jitterFrame(texture) : null;
+			if(rect && frame) entries.push({ index, rect, frame });
+		});
+
+		if(entries.length < 2) return null;
+
+		const shifts = findJitter(entries.map(entry => entry.frame));
+		const frames: number[] = [];
+		const moves: JitterMove[] = [];
+
+		entries.forEach((entry, i) => {
+			const shift = shifts[i];
+			if(shift.x === 0 && shift.y === 0) return;
+
+			frames.push(entry.index);
+			moves.push({ rect: entry.rect, x: shift.x, y: shift.y });
+		});
+
+		return moves.length ? { key, frames, moves } : null;
+	}
+
+	checkJitter = async () => {
+		if(this.findingJitter) return;
+		this.findingJitter = true;
+		Observer.emit(GLOBAL_EVENT.SHOW_PROCESSING);
+
+		const results: JitterResult[] = [];
+		try {
+			for(const animation of this.getAnimations()) {
+				await new Promise(resolve => setTimeout(resolve, 0));
+
+				const result = this.animationJitter(animation.key);
+				if(result) results.push(result);
+			}
+		}
+		catch (e) {
+			console.error(e);
+			TypedObserver.showMessage.emit(I18.f("PLAYER_JITTER_ERROR", e instanceof Error ? e.message : String(e)));
+			return;
+		}
+		finally {
+			this.findingJitter = false;
+			Observer.emit(GLOBAL_EVENT.HIDE_PROCESSING);
+		}
+
+		this.setState({jitter: results.length ? results : null});
+		if(!results.length) TypedObserver.showMessage.emit(I18.f("PLAYER_JITTER_NONE"));
+	}
+
+	showJitter = (result: JitterResult) => {
+		this.paused = true;
+		this.pendingFrame = result.frames[0];
+		this.setState({paused: true});
+		this.selectAnimation(result.key);
+	}
+
+	fixJitter = (results: readonly JitterResult[]) => {
+		const scale = APP.i.getPackScale() || 1;
+		const moved = new Set<object>();
+
+		for(const result of results) {
+			for(const move of result.moves) {
+				const rect = move.rect;
+				if(moved.has(rect.frameSize)) continue;
+
+				moved.add(rect.frameSize);
+				rect.importedOffset ??= { x: rect.frameSize.x, y: rect.frameSize.y };
+				rect.frameSize.x += move.x / scale;
+				rect.frameSize.y += move.y / scale;
+			}
+		}
+
+		const remaining = (this.state.jitter ?? []).filter(result => !results.includes(result));
+		this.setState({jitter: remaining.length ? remaining : null});
+		if(this.paused) this.setState(this.frameFields());
+		if(this.selectedAnimation !== null) this.fitFramesView(true);
+		this.update(true);
+	}
+
+	fixAllJitter = () => {
+		this.fixJitter(this.state.jitter ?? []);
+	}
+
+	clearJitter = () => {
+		if(this.state.jitter) this.setState({jitter: null});
 	}
 
 	characterOffset = (key: string | null): AnimationOffset => {
@@ -1747,8 +1872,34 @@ class SpritesPlayer extends React.Component<Props, State> {
 								<td>
 									{this.state.animations.length > 1 ? <div className="btn back-800 border-color-gray color-white" title={I18.f("PLAYER_AUTO_ALIGN_TITLE")} onClick={this.autoAlign}>{I18.f("PLAYER_AUTO_ALIGN")}</div> : null}
 									{framesBakeable ? <div className="btn back-800 border-color-gray color-white" title={I18.f("PLAYER_BAKE_OFFSETS_TITLE")} onClick={this.bakeOffsets}>{I18.f("PLAYER_BAKE_OFFSETS")}</div> : null}
+									<div className="btn back-800 border-color-gray color-white" title={I18.f("PLAYER_JITTER_TITLE")} onClick={this.checkJitter}>{I18.f("PLAYER_JITTER")}</div>
 								</td>
 							</tr>
+							{framesMode && this.state.jitter ? this.state.jitter.map((result, index) => (
+								<tr key={"player-jitter-" + result.key}>
+									<td>
+										{index === 0 ? I18.f("PLAYER_JITTER_FOUND") : ""}
+									</td>
+									<td>
+										<span className="player-jitter-name" title={I18.f("PLAYER_JITTER_SHOW_TITLE")} onClick={() => this.showJitter(result)}>{animationLabel(result.key)}</span>
+										{" " + I18.f(result.frames.length === 1 ? "PLAYER_JITTER_FRAME" : "PLAYER_JITTER_FRAMES", result.frames.map(frame => frame + 1).join(", "))}
+									</td>
+									<td>
+										<div className="btn back-800 border-color-gray color-white" title={I18.f("PLAYER_JITTER_FIX_TITLE")} onClick={() => this.fixJitter([result])}>{I18.f("PLAYER_JITTER_FIX")}</div>
+									</td>
+								</tr>
+							)) : null}
+							{framesMode && this.state.jitter ? (
+								<tr>
+									<td></td>
+									<td>
+										<div className="btn back-800 border-color-gray color-white" title={I18.f("PLAYER_JITTER_FIX_TITLE")} onClick={this.fixAllJitter}>{I18.f("PLAYER_JITTER_FIX_ALL")}</div>
+									</td>
+									<td>
+										<div className="btn back-800 border-color-gray color-white" onClick={this.clearJitter}>{I18.f("PLAYER_JITTER_CLOSE")}</div>
+									</td>
+								</tr>
+							) : null}
 							<tr style={{display: framesMode || this.state.atlas ? '' : 'none'}} title={I18.f("PLAYER_IMPORT_CHARACTER_TITLE")}>
 								<td>
 									{I18.f("CHARACTER_FILE")}

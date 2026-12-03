@@ -323,5 +323,17 @@
 	"MERGE_DOWNLOAD": "ادمج ونزّل",
 	"MERGE_DOWNLOAD_TITLE": "بيجمع كل السبرايتس في spritemap1 بخيارات التجميع بتاعتك وينزّلها مع الـ Animation.json المتعدّل",
 	"MERGE_OPEN": "افتح في المحرر",
-	"MERGE_OPEN_TITLE": "بيحمّل السبرايتس والـ Animation.json في المحرر، عشان تعاين الأطلس وتغيّر الخيارات قبل التصدير"
+	"MERGE_OPEN_TITLE": "بيحمّل السبرايتس والـ Animation.json في المحرر، عشان تعاين الأطلس وتغيّر الخيارات قبل التصدير",
+	"PLAYER_JITTER": "دوّر على الرعشة",
+	"PLAYER_JITTER_TITLE": "بيفحص كل أنيميشن عشان يلاقي الفريمات اللي بتنط من مكانها، بإنه يطابق الجزء اللي تحت في كل فريم (غالبًا الرجلين) مع الفريم اللي قبله",
+	"PLAYER_JITTER_NONE": "مفيش فريمات بتنط من مكانها.",
+	"PLAYER_JITTER_ERROR": "مقدرناش نفحص الفريمات: %s",
+	"PLAYER_JITTER_FOUND": "نطّات:",
+	"PLAYER_JITTER_FRAME": "فريم %s",
+	"PLAYER_JITTER_FRAMES": "فريمات %s",
+	"PLAYER_JITTER_SHOW_TITLE": "بيعرض الأنيميشن ده، واقف على أول فريم بينط",
+	"PLAYER_JITTER_FIX": "صلّح",
+	"PLAYER_JITTER_FIX_TITLE": "بيرجّع الفريمات دي مكانها بأوفست الفريم. النطة أو الرعشة اللي معمولة بقصد بتظهر هنا برضه، فبصّ عليها الأول. وقّف على فريم عشان تشوف الأوفست بتاعه أو ترجّعه.",
+	"PLAYER_JITTER_FIX_ALL": "صلّح الكل",
+	"PLAYER_JITTER_CLOSE": "اقفل"
 }

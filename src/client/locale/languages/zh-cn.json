@@ -323,5 +323,17 @@
 	"MERGE_DOWNLOAD": "合并并下载",
 	"MERGE_DOWNLOAD_TITLE": "按你的打包选项把所有精灵打包进 spritemap1，并连同更新后的 Animation.json 一起下载",
 	"MERGE_OPEN": "在编辑器中打开",
-	"MERGE_OPEN_TITLE": "把精灵和 Animation.json 载入编辑器，可以在导出前预览图集并修改选项"
+	"MERGE_OPEN_TITLE": "把精灵和 Animation.json 载入编辑器，可以在导出前预览图集并修改选项",
+	"PLAYER_JITTER": "查找抖动",
+	"PLAYER_JITTER_TITLE": "逐个检查每个动画中跳出位置的帧，方法是把每帧的底部（通常是脚）与前一帧对齐",
+	"PLAYER_JITTER_NONE": "没有跳出位置的帧。",
+	"PLAYER_JITTER_ERROR": "无法检查这些帧：%s",
+	"PLAYER_JITTER_FOUND": "跳动：",
+	"PLAYER_JITTER_FRAME": "第 %s 帧",
+	"PLAYER_JITTER_FRAMES": "第 %s 帧",
+	"PLAYER_JITTER_SHOW_TITLE": "显示此动画，并暂停在第一个跳动的帧上",
+	"PLAYER_JITTER_FIX": "修复",
+	"PLAYER_JITTER_FIX_TITLE": "用帧偏移把这些帧移回原位。故意的跳跃或抖动也会出现在这里，所以请先查看。暂停在某一帧上即可查看或重置它的偏移。",
+	"PLAYER_JITTER_FIX_ALL": "全部修复",
+	"PLAYER_JITTER_CLOSE": "关闭"
 }

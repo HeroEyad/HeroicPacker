@@ -38,6 +38,7 @@ is a tool designed to create and optimize spritesheets and texture atlas.
 
 - Preview every animation, with per-animation offsets, per-frame offsets, frame reordering and renaming
 - Auto-align lines every animation up with the idle pose as a starting point
+- Find jitter: spots frames that jump out of place inside an animation by lining up the bottom of each frame (usually the feet) with the frame before it, and moves them back with a frame offset
 - Bake offsets into the frames, so the character needs no offsets in game. For texture atlases, the character file's offsets go into `Animation.json`
 - Import and export character files for Psych Engine, Codename Engine, Nightmare Vision and V-Slice, with the health icon, health bar color, camera offset, flip, pixel art and sing duration
 - Make playable: turns an opponent into a player character by swapping singLEFT and singRIGHT and mirroring the offsets

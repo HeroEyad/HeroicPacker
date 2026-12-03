@@ -323,5 +323,17 @@
 	"MERGE_DOWNLOAD": "Unisci e scarica",
 	"MERGE_DOWNLOAD_TITLE": "Impacchetta tutti gli sprite in spritemap1 con le tue Opzioni di pacchetto e la scarica con l'Animation.json aggiornato",
 	"MERGE_OPEN": "Apri nell'editor",
-	"MERGE_OPEN_TITLE": "Carica gli sprite e Animation.json nell'editor, per vedere l'atlas e cambiare opzioni prima di esportare"
+	"MERGE_OPEN_TITLE": "Carica gli sprite e Animation.json nell'editor, per vedere l'atlas e cambiare opzioni prima di esportare",
+	"PLAYER_JITTER": "Trova tremolii",
+	"PLAYER_JITTER_TITLE": "Controlla ogni animazione per trovare i frame che saltano fuori posto, allineando la parte bassa di ogni frame (di solito i piedi) con il frame precedente",
+	"PLAYER_JITTER_NONE": "Nessun frame salta fuori posto.",
+	"PLAYER_JITTER_ERROR": "Impossibile controllare i frame: %s",
+	"PLAYER_JITTER_FOUND": "Salti:",
+	"PLAYER_JITTER_FRAME": "frame %s",
+	"PLAYER_JITTER_FRAMES": "frame %s",
+	"PLAYER_JITTER_SHOW_TITLE": "Mostra questa animazione, in pausa sul primo frame che salta",
+	"PLAYER_JITTER_FIX": "Correggi",
+	"PLAYER_JITTER_FIX_TITLE": "Rimette questi frame al loro posto con un offset del frame. Anche un salto o un tremolio voluto compare qui, quindi guardalo prima. Metti in pausa su un frame per vedere o ripristinare il suo offset.",
+	"PLAYER_JITTER_FIX_ALL": "Correggi tutto",
+	"PLAYER_JITTER_CLOSE": "Chiudi"
 }

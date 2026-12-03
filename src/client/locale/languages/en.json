@@ -323,5 +323,17 @@
 	"MERGE_DOWNLOAD": "Merge and download",
 	"MERGE_DOWNLOAD_TITLE": "Packs every sprite into spritemap1 with your Pack Options and downloads it with the updated Animation.json",
 	"MERGE_OPEN": "Open in editor",
-	"MERGE_OPEN_TITLE": "Loads the sprites and Animation.json into the editor, to preview the atlas and change options before exporting"
+	"MERGE_OPEN_TITLE": "Loads the sprites and Animation.json into the editor, to preview the atlas and change options before exporting",
+	"PLAYER_JITTER": "Find jitter",
+	"PLAYER_JITTER_TITLE": "Checks every animation for frames that jump out of place, by lining up the bottom of each frame (usually the feet) with the frame before it",
+	"PLAYER_JITTER_NONE": "No frames jump out of place.",
+	"PLAYER_JITTER_ERROR": "Couldn't check the frames: %s",
+	"PLAYER_JITTER_FOUND": "Jumps:",
+	"PLAYER_JITTER_FRAME": "frame %s",
+	"PLAYER_JITTER_FRAMES": "frames %s",
+	"PLAYER_JITTER_SHOW_TITLE": "Shows this animation, paused on the first frame that jumps",
+	"PLAYER_JITTER_FIX": "Fix",
+	"PLAYER_JITTER_FIX_TITLE": "Moves these frames back in line with a frame offset. A hop or shake that's meant to be there shows up here too, so look at it first. Pause on a frame to see or reset its offset.",
+	"PLAYER_JITTER_FIX_ALL": "Fix all",
+	"PLAYER_JITTER_CLOSE": "Close"
 }

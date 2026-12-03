@@ -323,5 +323,17 @@
 	"MERGE_DOWNLOAD": "Zusammenführen und herunterladen",
 	"MERGE_DOWNLOAD_TITLE": "Packt alle Sprites mit deinen Pack-Optionen in spritemap1 und lädt sie mit der angepassten Animation.json herunter",
 	"MERGE_OPEN": "Im Editor öffnen",
-	"MERGE_OPEN_TITLE": "Lädt die Sprites und Animation.json in den Editor, um den Atlas vor dem Export anzusehen und Optionen zu ändern"
+	"MERGE_OPEN_TITLE": "Lädt die Sprites und Animation.json in den Editor, um den Atlas vor dem Export anzusehen und Optionen zu ändern",
+	"PLAYER_JITTER": "Ruckler finden",
+	"PLAYER_JITTER_TITLE": "Prüft jede Animation auf Frames, die aus der Reihe springen, indem der untere Teil jedes Frames (meist die Füße) mit dem Frame davor abgeglichen wird",
+	"PLAYER_JITTER_NONE": "Keine Frames springen aus der Reihe.",
+	"PLAYER_JITTER_ERROR": "Die Frames konnten nicht geprüft werden: %s",
+	"PLAYER_JITTER_FOUND": "Sprünge:",
+	"PLAYER_JITTER_FRAME": "Frame %s",
+	"PLAYER_JITTER_FRAMES": "Frames %s",
+	"PLAYER_JITTER_SHOW_TITLE": "Zeigt diese Animation, angehalten beim ersten Frame, der springt",
+	"PLAYER_JITTER_FIX": "Beheben",
+	"PLAYER_JITTER_FIX_TITLE": "Rückt diese Frames mit einem Frame-Offset wieder in die Reihe. Ein gewollter Hüpfer oder ein Zittern erscheint hier auch, also sieh es dir zuerst an. Halte bei einem Frame an, um seinen Offset zu sehen oder zurückzusetzen.",
+	"PLAYER_JITTER_FIX_ALL": "Alle beheben",
+	"PLAYER_JITTER_CLOSE": "Schließen"
 }

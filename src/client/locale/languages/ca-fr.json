@@ -338,5 +338,17 @@
 	"MERGE_DOWNLOAD": "Fusionner et télécharger",
 	"MERGE_DOWNLOAD_TITLE": "Place toutes les sprites dans spritemap1 avec vos options d'empaquetage et la télécharge avec le Animation.json mis à jour",
 	"MERGE_OPEN": "Ouvrir dans l'éditeur",
-	"MERGE_OPEN_TITLE": "Charge les sprites et Animation.json dans l'éditeur, pour voir l'atlas et changer les options avant l'export"
+	"MERGE_OPEN_TITLE": "Charge les sprites et Animation.json dans l'éditeur, pour voir l'atlas et changer les options avant l'export",
+	"PLAYER_JITTER": "Trouver les tremblements",
+	"PLAYER_JITTER_TITLE": "Vérifie chaque animation pour trouver les images qui sautent hors de leur place, en alignant le bas de chaque image (souvent les pieds) sur l'image d'avant",
+	"PLAYER_JITTER_NONE": "Aucune image ne saute hors de sa place.",
+	"PLAYER_JITTER_ERROR": "Impossible de vérifier les images : %s",
+	"PLAYER_JITTER_FOUND": "Sauts :",
+	"PLAYER_JITTER_FRAME": "image %s",
+	"PLAYER_JITTER_FRAMES": "images %s",
+	"PLAYER_JITTER_SHOW_TITLE": "Affiche cette animation, en pause sur la première image qui saute",
+	"PLAYER_JITTER_FIX": "Corriger",
+	"PLAYER_JITTER_FIX_TITLE": "Remet ces images en place avec un décalage de l'image. Un saut ou un tremblement voulu apparaît aussi ici, alors regarde-le d'abord. Mets en pause sur une image pour voir ou réinitialiser son décalage.",
+	"PLAYER_JITTER_FIX_ALL": "Tout corriger",
+	"PLAYER_JITTER_CLOSE": "Fermer"
 }

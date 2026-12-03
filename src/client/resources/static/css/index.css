@@ -482,6 +482,11 @@ body {
 	white-space: nowrap;
 }
 
+.player-jitter-name {
+	cursor: pointer;
+	text-decoration: underline;
+}
+
 .player-view-container {
 	min-height: 256px;
 	min-width: 200px;
@@ -954,9 +959,12 @@ body {
 	justify-content: space-between;
 }
 
-.main-header .left-align {
+.main-header .left-align,
+.main-header .right-align {
 	display: flex;
 	align-items: center;
+	flex-shrink: 0;
+	white-space: nowrap;
 }
 
 .main-header-app-name {
@@ -1017,6 +1025,7 @@ body {
 	display: flex;
 	align-items: center;
 	position: relative;
+	min-width: 0;
 }
 
 .stats-space {
@@ -1421,6 +1430,7 @@ body {
 .stats-info-item {
 	display: flex;
 	flex-direction: column;
+	min-width: 0;
 	padding-right: 4px;
 	padding-left: 4px;
 
@@ -1432,16 +1442,54 @@ body {
 
 	height: 50%;
 	font-size: 18px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	padding-bottom: 2px;
 }
 
 .stats-info-value {
 	height: 50%;
 	font-weight: normal;
 	font-size: 16px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .mobile-tabs {
 	display: none;
+}
+
+@media (max-width: 1700px) {
+	.main-header-language {
+		font-size: 0;
+	}
+
+	.main-header-language select {
+		font-size: 14px;
+		vertical-align: middle;
+	}
+
+	.stats-info-label {
+		font-size: 15px;
+	}
+
+	.stats-info-value {
+		font-size: 13px;
+	}
+}
+
+@media (max-width: 1450px) {
+	.main-header-app-name {
+		font-size: 0;
+	}
+
+	.main-header-discord,
+	.main-header-github,
+	.main-header-ko-fi {
+		margin-left: 10px;
+	}
 }
 
 @media (max-width: 900px) {

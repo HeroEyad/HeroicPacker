@@ -323,5 +323,17 @@
 	"MERGE_DOWNLOAD": "Juntar e baixar",
 	"MERGE_DOWNLOAD_TITLE": "Empacota todos os sprites no spritemap1 com suas Opções de empacotamento e baixa com o Animation.json atualizado",
 	"MERGE_OPEN": "Abrir no editor",
-	"MERGE_OPEN_TITLE": "Carrega os sprites e o Animation.json no editor, para ver o atlas e mudar opções antes de exportar"
+	"MERGE_OPEN_TITLE": "Carrega os sprites e o Animation.json no editor, para ver o atlas e mudar opções antes de exportar",
+	"PLAYER_JITTER": "Encontrar tremidas",
+	"PLAYER_JITTER_TITLE": "Verifica cada animação em busca de frames que pulam fora do lugar, alinhando a parte de baixo de cada frame (geralmente os pés) com o frame anterior",
+	"PLAYER_JITTER_NONE": "Nenhum frame pula fora do lugar.",
+	"PLAYER_JITTER_ERROR": "Não foi possível verificar os frames: %s",
+	"PLAYER_JITTER_FOUND": "Pulos:",
+	"PLAYER_JITTER_FRAME": "frame %s",
+	"PLAYER_JITTER_FRAMES": "frames %s",
+	"PLAYER_JITTER_SHOW_TITLE": "Mostra esta animação, pausada no primeiro frame que pula",
+	"PLAYER_JITTER_FIX": "Corrigir",
+	"PLAYER_JITTER_FIX_TITLE": "Coloca estes frames de volta no lugar com um offset do frame. Um pulo ou tremor de propósito também aparece aqui, então olhe antes. Pause em um frame para ver ou redefinir o offset dele.",
+	"PLAYER_JITTER_FIX_ALL": "Corrigir tudo",
+	"PLAYER_JITTER_CLOSE": "Fechar"
 }

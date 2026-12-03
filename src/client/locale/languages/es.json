@@ -323,5 +323,17 @@
 	"MERGE_DOWNLOAD": "Unir y descargar",
 	"MERGE_DOWNLOAD_TITLE": "Empaqueta todos los sprites en spritemap1 con tus Opciones de empaquetado y lo descarga con el Animation.json actualizado",
 	"MERGE_OPEN": "Abrir en el editor",
-	"MERGE_OPEN_TITLE": "Carga los sprites y Animation.json en el editor, para ver el atlas y cambiar opciones antes de exportar"
+	"MERGE_OPEN_TITLE": "Carga los sprites y Animation.json en el editor, para ver el atlas y cambiar opciones antes de exportar",
+	"PLAYER_JITTER": "Buscar temblores",
+	"PLAYER_JITTER_TITLE": "Revisa cada animación en busca de frames que saltan fuera de lugar, alineando la parte de abajo de cada frame (normalmente los pies) con el frame anterior",
+	"PLAYER_JITTER_NONE": "Ningún frame salta fuera de lugar.",
+	"PLAYER_JITTER_ERROR": "No se pudieron revisar los frames: %s",
+	"PLAYER_JITTER_FOUND": "Saltos:",
+	"PLAYER_JITTER_FRAME": "frame %s",
+	"PLAYER_JITTER_FRAMES": "frames %s",
+	"PLAYER_JITTER_SHOW_TITLE": "Muestra esta animación, pausada en el primer frame que salta",
+	"PLAYER_JITTER_FIX": "Arreglar",
+	"PLAYER_JITTER_FIX_TITLE": "Vuelve a poner estos frames en su lugar con un offset del frame. Un salto o temblor hecho a propósito también aparece aquí, así que míralo primero. Pausa en un frame para ver o restablecer su offset.",
+	"PLAYER_JITTER_FIX_ALL": "Arreglar todo",
+	"PLAYER_JITTER_CLOSE": "Cerrar"
 }
